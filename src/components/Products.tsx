@@ -1,0 +1,346 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { Search, Sparkles, MessageCircle, Plus, Check, Filter, ChevronDown } from 'lucide-react';
+import { productsData } from '../data/productsData';
+import type { ProductCategory, ProductItem } from '../types/bakery';
+import { useBakery } from '../context/BakeryContext';
+
+const CATEGORIES: (ProductCategory | 'All')[] = [
+  'All',
+  'Birthday Cakes',
+  'Wedding Cakes',
+  'Custom Cakes',
+  'Pastries',
+  'Cupcakes',
+  'Cookies',
+  'Biscuits',
+  'Desserts',
+  'Other Bakery Specials',
+];
+
+export const Products: React.FC = () => {
+  const { config, openOrderModal, addToCart } = useBakery();
+  const [selectedCategory, setSelectedCategory] = useState<ProductCategory | 'All'>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterEgglessOnly, setFilterEgglessOnly] = useState(false);
+  const [filterBestSellersOnly, setFilterBestSellersOnly] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  // Reset expansion when user switches filter or search
+  useEffect(() => {
+    setIsExpanded(false);
+  }, [selectedCategory, searchQuery, filterEgglessOnly, filterBestSellersOnly]);
+
+  const filteredProducts = useMemo(() => {
+    return productsData.filter((item) => {
+      const matchesCategory = selectedCategory === 'All' || item.category === selectedCategory;
+      const matchesSearch =
+        searchQuery.trim() === '' ||
+        item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.category.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesEggless = !filterEgglessOnly || item.isEgglessAvailable;
+      const matchesBestSeller = !filterBestSellersOnly || item.isBestSeller;
+
+      return matchesCategory && matchesSearch && matchesEggless && matchesBestSeller;
+    });
+  }, [selectedCategory, searchQuery, filterEgglessOnly, filterBestSellersOnly]);
+
+  // When more than 6 cards exist, paginate to 6 until user clicks 'View More'
+  const visibleProducts = useMemo(() => {
+    if (isExpanded || filteredProducts.length <= 6) {
+      return filteredProducts;
+    }
+    return filteredProducts.slice(0, 6);
+  }, [filteredProducts, isExpanded]);
+
+  return (
+    <section id="products" className="py-14 sm:py-20 bg-[#FFF8EF]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        {/* Section Header */}
+        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12">
+          <div className="inline-flex items-center gap-2 bg-[#EADCCB]/50 px-3.5 py-1.5 rounded-full mb-3 text-xs font-bold text-[#751F2B] uppercase tracking-wider">
+            <Sparkles className="w-3.5 h-3.5 text-[#C89555]" />
+            Handcrafted Menu
+          </div>
+          <h2 className="font-serif-heading text-2xl sm:text-3xl md:text-4xl lg:text-5xl text-[#3B2118] font-bold tracking-tight">
+            Our Artisanal Products
+          </h2>
+          <p className="mt-3 sm:mt-4 text-sm sm:text-base md:text-lg text-[#3B2118]/80 leading-relaxed font-normal">
+            Freshly prepared daily in small batches. Select any treat to order directly via WhatsApp or customize for your celebration.
+          </p>
+        </div>
+
+        {/* Controls: Search and Dietary Toggles */}
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 mb-6 sm:mb-8">
+          {/* Search Box (16px text-base on mobile prevents iOS auto-zoom) */}
+          <div className="relative w-full md:w-80">
+            <Search className="w-4 h-4 text-[#3B2118]/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search cakes, croissants, cookies..."
+              className="w-full bg-white border border-[#EADCCB] rounded-full pl-10 pr-12 py-2.5 text-base sm:text-sm text-[#3B2118] placeholder-[#3B2118]/40 focus:outline-none focus:border-[#C89555] focus:ring-2 focus:ring-[#C89555]/20 shadow-2xs transition-all"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#3B2118]/60 hover:text-[#3B2118]"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          {/* Quick Filter Badges */}
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <span className="text-xs text-[#3B2118]/70 font-semibold flex items-center gap-1 mr-1">
+              <Filter className="w-3.5 h-3.5 text-[#C89555]" />
+              Filter by:
+            </span>
+
+            <button
+              onClick={() => setFilterEgglessOnly(!filterEgglessOnly)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all border min-h-[36px] ${
+                filterEgglessOnly
+                  ? 'bg-[#1b5e20] text-white border-[#1b5e20] shadow-xs'
+                  : 'bg-white text-[#3B2118]/80 border-[#EADCCB] hover:border-[#1b5e20]'
+              }`}
+            >
+              🌱 Eggless Available
+            </button>
+
+            <button
+              onClick={() => setFilterBestSellersOnly(!filterBestSellersOnly)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all border min-h-[36px] ${
+                filterBestSellersOnly
+                  ? 'bg-[#751F2B] text-white border-[#751F2B] shadow-xs'
+                  : 'bg-white text-[#3B2118]/80 border-[#EADCCB] hover:border-[#751F2B]'
+              }`}
+            >
+              ⭐ Best Sellers
+            </button>
+          </div>
+        </div>
+
+        {/* Category Tabs: Horizontally Scrollable on Mobile with Smooth Scrolling */}
+        <div className="overflow-x-auto pb-3 mb-6 sm:mb-8 no-scrollbar touch-pan-x" style={{ WebkitOverflowScrolling: 'touch' }}>
+          <div className="flex items-center gap-2 min-w-max px-0.5">
+            {CATEGORIES.map((cat) => {
+              const isSelected = selectedCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3.5 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-200 shadow-2xs whitespace-nowrap min-h-[38px] ${
+                    isSelected
+                      ? 'bg-[#3B2118] text-[#FFF8EF] shadow-md scale-102'
+                      : 'bg-white text-[#3B2118]/80 border border-[#EADCCB] hover:bg-[#EADCCB]/40 hover:text-[#3B2118]'
+                  }`}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Product Count & Guide Note */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-[#3B2118]/70 mb-6 gap-1">
+          <span>Showing <strong>{filteredProducts.length}</strong> items in catalogue</span>
+          <span className="italic">*Prices shown are guide placeholders & fully editable</span>
+        </div>
+
+        {/* Products Grid */}
+        {filteredProducts.length === 0 ? (
+          <div className="text-center py-16 bg-white rounded-3xl border border-[#EADCCB] p-8 max-w-md mx-auto">
+            <p className="text-lg font-bold text-[#3B2118]">No products match your search</p>
+            <p className="text-xs text-[#3B2118]/70 mt-1 mb-4">
+              Try clearing filters or search term to view all freshly baked items.
+            </p>
+            <button
+              onClick={() => {
+                setSelectedCategory('All');
+                setSearchQuery('');
+                setFilterEgglessOnly(false);
+                setFilterBestSellersOnly(false);
+              }}
+              className="bg-[#C89555] hover:bg-[#A87637] text-white text-xs font-semibold px-5 py-2.5 rounded-full transition-colors"
+            >
+              Reset Filters
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 lg:gap-8">
+              {visibleProducts.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  currencySymbol={config.currencySymbol}
+                  onOrderNow={() => openOrderModal(product)}
+                  onAddToCart={() => addToCart(product)}
+                />
+              ))}
+            </div>
+
+            {/* View More Button if more than 6 cards */}
+            {filteredProducts.length > 6 && (
+              <div className="mt-10 sm:mt-12 text-center flex flex-col items-center justify-center">
+                <button
+                  onClick={() => setIsExpanded(!isExpanded)}
+                  className="inline-flex items-center gap-2 bg-[#C89555] hover:bg-[#DBA76A] text-[#26140D] font-bold text-sm px-8 py-3.5 rounded-full shadow-md hover:shadow-xl transition-all duration-300 transform hover:-translate-y-0.5 group cursor-pointer"
+                >
+                  <span>
+                    {isExpanded
+                      ? 'Show Less Products'
+                      : `View More Products (${filteredProducts.length - 6} more)`}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform duration-300 ${
+                      isExpanded ? 'rotate-180' : 'group-hover:translate-y-0.5'
+                    }`}
+                  />
+                </button>
+                <p className="text-xs text-[#3B2118]/60 mt-2.5 font-medium">
+                  Showing {visibleProducts.length} of {filteredProducts.length} handcrafted items
+                </p>
+              </div>
+            )}
+          </>
+        )}
+
+      </div>
+    </section>
+  );
+};
+
+interface ProductCardProps {
+  product: ProductItem;
+  currencySymbol: string;
+  onOrderNow: () => void;
+  onAddToCart: () => void;
+}
+
+const ProductCard: React.FC<ProductCardProps> = ({
+  product,
+  currencySymbol,
+  onOrderNow,
+  onAddToCart,
+}) => {
+  const [isAdded, setIsAdded] = useState(false);
+
+  const handleAddClick = () => {
+    onAddToCart();
+    setIsAdded(true);
+    setTimeout(() => setIsAdded(false), 1500);
+  };
+
+  return (
+    <div className="bg-white rounded-3xl overflow-hidden border border-[#EADCCB]/80 shadow-xs hover:shadow-xl transition-all duration-300 flex flex-col group hover:-translate-y-1">
+      
+      {/* Product Image Container */}
+      <div className="relative aspect-4/3 overflow-hidden bg-[#FFF8EF]">
+        <img
+          src={product.image}
+          alt={product.name}
+          className="w-full h-full object-cover group-hover:scale-106 transition-transform duration-500 ease-out"
+          loading="lazy"
+          onError={(e) => {
+            e.currentTarget.src = 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?q=80&w=900&auto=format&fit=crop';
+          }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+
+        {/* Top Badges */}
+        <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start">
+          {product.isBestSeller && (
+            <span className="bg-[#751F2B] text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm">
+              Best Seller
+            </span>
+          )}
+          {product.isChefsSpecial && (
+            <span className="bg-[#C89555] text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm">
+              Chef's Special
+            </span>
+          )}
+        </div>
+
+        {/* Dietary Pill */}
+        {product.isEgglessAvailable && (
+          <div className="absolute top-3 right-3 bg-white/95 backdrop-blur-xs text-[#1b5e20] text-[10px] font-bold px-2.5 py-1 rounded-full border border-emerald-200 shadow-xs">
+            🌱 Eggless Avail.
+          </div>
+        )}
+
+        {/* Category Pill Tag on bottom */}
+        <div className="absolute bottom-3 left-3 bg-[#3B2118]/80 text-[#FFF8EF] text-[10px] font-semibold px-2.5 py-0.5 rounded-md backdrop-blur-xs">
+          {product.category}
+        </div>
+      </div>
+
+      {/* Product Information Body */}
+      <div className="p-4 sm:p-5 flex-1 flex flex-col text-left">
+        
+        {/* Title */}
+        <h3 className="font-serif-heading text-base sm:text-lg font-bold text-[#3B2118] group-hover:text-[#751F2B] transition-colors leading-snug mb-1.5">
+          {product.name}
+        </h3>
+
+        {/* Description */}
+        <p className="text-xs text-[#3B2118]/75 leading-relaxed line-clamp-2 mb-3">
+          {product.description}
+        </p>
+
+        {/* Weight / Unit info */}
+        {product.unit && (
+          <p className="text-[11px] font-medium text-[#C89555] mb-4">
+            Standard: {product.unit}
+          </p>
+        )}
+
+        {/* Bottom Price & Actions */}
+        <div className="mt-auto pt-3 border-t border-[#EADCCB]/60 flex items-center justify-between gap-2">
+          
+          {/* Price */}
+          <div className="flex flex-col">
+            <span className="text-[10px] uppercase text-[#3B2118]/50 font-bold">Guide Price</span>
+            <span className="font-serif-heading text-base sm:text-lg font-bold text-[#3B2118]">
+              {currencySymbol}{product.price.toLocaleString('en-IN')}
+            </span>
+          </div>
+
+          {/* Action Buttons (Touch Friendly: min-height 42px) */}
+          <div className="flex items-center gap-1.5">
+            {/* Quick Add to Bag */}
+            <button
+              onClick={handleAddClick}
+              className={`p-2.5 rounded-full border transition-all duration-200 min-w-[40px] min-h-[40px] flex items-center justify-center ${
+                isAdded
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-[#FFF8EF] text-[#3B2118] border-[#EADCCB] hover:bg-[#EADCCB]/50'
+              }`}
+              title="Add to order list"
+              aria-label={`Add ${product.name} to order list`}
+            >
+              {isAdded ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+            </button>
+
+            {/* Direct Order Now Modal */}
+            <button
+              onClick={onOrderNow}
+              className="inline-flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-semibold px-3.5 py-2.5 rounded-full shadow-xs hover:shadow-md transition-all active:scale-95 min-h-[40px]"
+            >
+              <MessageCircle className="w-3.5 h-3.5 fill-white/20" />
+              <span>Order Now</span>
+            </button>
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+  );
+};

@@ -1,0 +1,272 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #FFF8EF;
+  --color-cream-light: #FFFCF7;
+  --color-cream-dark: #F7EFE3;
+  --color-chocolate: #3B2118;
+  --color-chocolate-light: #543125;
+  --color-chocolate-dark: #26140D;
+  --color-caramel: #C89555;
+  --color-caramel-light: #DBA76A;
+  --color-caramel-dark: #A87637;
+  --color-beige: #EADCCB;
+  --color-beige-light: #F5EEE4;
+  --color-beige-dark: #DAC4AC;
+  --color-burgundy: #751F2B;
+  --color-burgundy-light: #962837;
+  --color-burgundy-dark: #54141E;
+
+  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+/* Base Light Theme: Identical on all viewports (Mobile, Tablet, Desktop) */
+html {
+  color-scheme: light;
+  scroll-behavior: smooth;
+  font-family: var(--font-sans);
+  background-color: #FFF8EF !important;
+  color: #3B2118;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #FFF8EF !important;
+  color: #3B2118;
+  overflow-x: hidden;
+}
+
+#root {
+  min-height: 100vh;
+  background-color: #FFF8EF;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #FFF8EF;
+}
+::-webkit-scrollbar-thumb {
+  background: #C89555;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #A87637;
+}
+
+/* Page transition used by the router (each route remounts the page wrapper) */
+@keyframes page-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-in {
+  animation: page-fade-in 320ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-in {
+    animation: none;
+  }
+}
+
+/* Hide scrollbars on horizontally scrollable tab strips (mobile category tabs) */
+.no-scrollbar {
+  -ms-overflow-style: none; /* IE and legacy Edge */
+  scrollbar-width: none; /* Firefox */
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Typography classes */
+.font-serif-heading {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-body {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+/* ==========================================================================
+   DARK CHOCOLATE THEME (Luxurious High-Contrast Night Mode)
+   Enforces maximum readability & contrast on desktop, tablet, and mobile.
+   ========================================================================== */
+html.theme-chocolate,
+html.theme-chocolate body,
+html.theme-chocolate #root {
+  background-color: #26140D !important;
+  color: #FFF8EF !important;
+}
+
+/* Header & Navigation */
+header nav a {
+  color: #3B2118 !important;
+  opacity: 1 !important;
+}
+
+header nav a:hover {
+  color: #751F2B !important;
+}
+
+html.theme-chocolate header {
+  background-color: rgba(38, 20, 13, 0.98) !important;
+  border-color: rgba(200, 149, 85, 0.25) !important;
+}
+
+html.theme-chocolate header nav a {
+  color: #FFF8EF !important;
+  opacity: 1 !important;
+}
+
+html.theme-chocolate header nav a:hover {
+  color: #C89555 !important;
+  background-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Sections & Structural Containers */
+html.theme-chocolate section {
+  background-color: #26140D !important;
+  border-color: rgba(200, 149, 85, 0.2) !important;
+  color: #FFF8EF !important;
+}
+
+/* Headings & General Text */
+html.theme-chocolate h1,
+html.theme-chocolate h2,
+html.theme-chocolate h3,
+html.theme-chocolate h4,
+html.theme-chocolate h5,
+html.theme-chocolate h6 {
+  color: #FFF8EF !important;
+}
+
+html.theme-chocolate p {
+  color: rgba(255, 248, 239, 0.88);
+}
+
+/* Universal text-[#3B2118] overrides (Catches all opacity variants: /90, /85, /80, /75, /70, /60, /50, /40) */
+html.theme-chocolate [class*="text-[#3B2118]"] {
+  color: #FFF8EF !important;
+}
+
+html.theme-chocolate [class*="text-[#3B2118]/85"],
+html.theme-chocolate [class*="text-[#3B2118]/80"],
+html.theme-chocolate [class*="text-[#3B2118]/75"] {
+  color: rgba(255, 248, 239, 0.88) !important;
+}
+
+html.theme-chocolate [class*="text-[#3B2118]/70"],
+html.theme-chocolate [class*="text-[#3B2118]/65"],
+html.theme-chocolate [class*="text-[#3B2118]/60"] {
+  color: rgba(255, 248, 239, 0.75) !important;
+}
+
+html.theme-chocolate [class*="text-[#3B2118]/50"],
+html.theme-chocolate [class*="text-[#3B2118]/40"] {
+  color: rgba(255, 248, 239, 0.6) !important;
+}
+
+/* Burgundy accents in dark mode become vibrant Caramel Gold for 9:1 contrast */
+html.theme-chocolate [class*="text-[#751F2B]"] {
+  color: #E5A866 !important;
+}
+
+/* Cards & Surfaces: White surfaces become rich dark chocolate cards */
+html.theme-chocolate [class*="bg-white"],
+html.theme-chocolate .bg-white {
+  background-color: #351C13 !important;
+  border-color: rgba(200, 149, 85, 0.25) !important;
+  color: #FFF8EF !important;
+}
+
+/* Floating / Glassmorphism badges on dark mode */
+html.theme-chocolate [class*="bg-white/95"],
+html.theme-chocolate [class*="bg-white/90"],
+html.theme-chocolate .backdrop-blur-md {
+  background-color: rgba(38, 20, 13, 0.95) !important;
+  border-color: rgba(200, 149, 85, 0.35) !important;
+  color: #FFF8EF !important;
+}
+
+/* Warm cream backgrounds become dark chocolate background */
+html.theme-chocolate [class*="bg-[#FFF8EF]"],
+html.theme-chocolate .bg-\[\#FFF8EF\] {
+  background-color: #26140D !important;
+  color: #FFF8EF !important;
+}
+
+/* Soft beige pill badges become golden translucent pills */
+html.theme-chocolate [class*="bg-[#EADCCB]"],
+html.theme-chocolate .bg-\[\#EADCCB\] {
+  background-color: rgba(200, 149, 85, 0.18) !important;
+  color: #FFF8EF !important;
+}
+
+/* Borders & Dividers */
+html.theme-chocolate [class*="border-[#EADCCB]"] {
+  border-color: rgba(200, 149, 85, 0.25) !important;
+}
+
+html.theme-chocolate [class*="divide-[#EADCCB]"] > * {
+  border-color: rgba(200, 149, 85, 0.25) !important;
+}
+
+/* Form Controls & Inputs */
+html.theme-chocolate label {
+  color: #FFF8EF !important;
+}
+
+html.theme-chocolate input,
+html.theme-chocolate select,
+html.theme-chocolate textarea {
+  background-color: #221008 !important;
+  color: #FFF8EF !important;
+  border-color: rgba(200, 149, 85, 0.35) !important;
+}
+
+html.theme-chocolate input::placeholder,
+html.theme-chocolate textarea::placeholder {
+  color: rgba(255, 248, 239, 0.45) !important;
+}
+
+/* Modals & Dialogs */
+html.theme-chocolate [role="dialog"],
+html.theme-chocolate .fixed [class*="bg-white"] {
+  background-color: #2D170E !important;
+  border-color: rgba(200, 149, 85, 0.35) !important;
+  color: #FFF8EF !important;
+}
+
+/* Buttons with deep chocolate background become Caramel Gold in dark mode */
+html.theme-chocolate button[class*="bg-[#3B2118]"],
+html.theme-chocolate a[class*="bg-[#3B2118]"] {
+  background-color: #C89555 !important;
+  color: #26140D !important;
+  font-weight: 700 !important;
+}
+
+html.theme-chocolate button[class*="bg-[#3B2118]"]:hover,
+html.theme-chocolate a[class*="bg-[#3B2118]"]:hover {
+  background-color: #DBA76A !important;
+  color: #26140D !important;
+}
+
+/* Inactive buttons with cream background */
+html.theme-chocolate button[class*="bg-[#FFF8EF]"],
+html.theme-chocolate a[class*="bg-[#FFF8EF]"] {
+  background-color: #351C13 !important;
+  color: #FFF8EF !important;
+  border-color: rgba(200, 149, 85, 0.3) !important;
+}

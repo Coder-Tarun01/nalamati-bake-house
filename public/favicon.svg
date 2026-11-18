@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Nalamati's Bake House">
+  <rect width="64" height="64" rx="14" fill="#3B2118"/>
+  <path d="M32 14c-8.1 0-14.2 5.7-14.2 12.6 0 1.7.4 3.3 1.1 4.7h26.2c.7-1.4 1.1-3 1.1-4.7C46.2 19.7 40.1 14 32 14z" fill="#FFF8EF"/>
+  <path d="M18.4 31.3h27.2l-3.3 13.4a6 6 0 0 1-5.8 4.6H27.5a6 6 0 0 1-5.8-4.6l-3.3-13.4z" fill="#C89555"/>
+  <path d="M27 33.5v12.4M32 33.5v13.4M37 33.5v12.4" stroke="#3B2118" stroke-width="1.6" stroke-linecap="round" opacity="0.3"/>
+  <circle cx="32" cy="11.6" r="3.1" fill="#751F2B"/>
+</svg>
