@@ -1,0 +1,5 @@
+# Netlify SPA fallback
+# The site is a single-page app with real URLs (/order-bag, /checkout, /terms, ...).
+# Netlify serves this file from the publish root (dist/_redirects) and rewrites every
+# unmatched path to index.html so the client-side router can handle it.
+/*    /index.html   200

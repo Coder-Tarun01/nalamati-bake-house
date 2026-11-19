@@ -67,14 +67,25 @@ line item with its options and the estimated total. No payment is taken on the s
 
 Because the URLs are clean paths, the host must serve `index.html` for unknown paths
 (SPA / History API fallback). Vite already does this for `npm run dev` and `npm run preview`.
-For static hosting add a rewrite such as:
+
+This repo ships `public/_redirects`, which Vite copies to `dist/_redirects` so
+**Netlify works out of the box** (no dashboard settings needed):
 
 ```text
-# Netlify (public/_redirects)
-/*  /index.html  200
+/*    /index.html   200
+```
 
+Other hosts:
+
+```text
 # Vercel (vercel.json)
 { "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }] }
+
+# Apache (.htaccess in dist)
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule . /index.html [L]
 ```
 
 ---
