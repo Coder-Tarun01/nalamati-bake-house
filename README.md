@@ -19,7 +19,8 @@ A high-end, responsive web application engineered for artisanal bakeries and pat
 ## 🗺 Pages & Routing
 
 The site is served as a multi-page application with real, shareable URLs. Routing uses a small
-in-house History API router (`src/router/`) instead of an extra dependency.
+in-house History API router (`frontend/src/router/`) instead of an extra dependency. Page
+components live in `frontend/src/pages/`.
 
 | Route | Page component | Content |
 | --- | --- | --- |
@@ -36,10 +37,10 @@ in-house History API router (`src/router/`) instead of an extra dependency.
 
 ### How it works
 
-* `src/router/routes.ts` is the single source of truth for every page: path, navbar label,
+* `frontend/src/router/routes.ts` is the single source of truth for every page: path, navbar label,
   document title, meta description and whether it appears in the navbar. Navbar, footer,
   breadcrumbs and the 404 page all read from it, so adding a page means editing one array.
-* `src/router/Router.tsx` exposes `RouterProvider`, `useRouter()` and `<Link to="...">`.
+* `frontend/src/router/Router.tsx` exposes `RouterProvider`, `useRouter()` and `<Link to="...">`.
   `<Link>` renders a real `<a href>` (so middle-click, new tabs, crawlers and right-click
   "copy link" all work) and upgrades the click to a client-side push state navigation.
 * Each route change scrolls to the top, remounts the page (clean filter/form state), plays a
@@ -68,7 +69,7 @@ line item with its options and the estimated total. No payment is taken on the s
 Because the URLs are clean paths, the host must serve `index.html` for unknown paths
 (SPA / History API fallback). Vite already does this for `npm run dev` and `npm run preview`.
 
-This repo ships `public/_redirects`, which Vite copies to `dist/_redirects` so
+This repo ships `frontend/public/_redirects`, which Vite copies to `dist/_redirects` so
 **Netlify works out of the box** (no dashboard settings needed):
 
 ```text
@@ -93,7 +94,7 @@ RewriteRule . /index.html [L]
 ## ✨ Features & Architecture
 
 ### 1. Sticky Navigation (`Navbar.tsx`)
-* Promotional top bar above the navigation: *"Orders above ₹1000 get FREE DELIVERY"* (repeated in the footer).
+* Delivery notice above the navigation: *"Delivery charges may vary depending on your location. Please contact us directly for delivery details and applicable charges."* (repeated in the footer and in Terms & Conditions → Shipping & Delivery).
 * Brand logo with artisanal emblem.
 * Page navigation (`Home`, `About`, `Our Products`, `Gallery`, `Testimonials`, `Contact`) with automatic active-page highlighting.
 * Direct **Click-to-Call** and **WhatsApp quick chat**.
@@ -176,7 +177,7 @@ Supports all 9 requested categories:
 * Validated contact form that sends the completed inquiry straight to WhatsApp (no server or email setup required).
 
 ### 11. Business Details (single source of truth)
-* Brand name, tagline, phone/WhatsApp numbers, address, email, currency symbol, opening hours, socials and SEO metadata all live in `src/config/bakeryConfig.ts`.
+* Brand name, tagline, phone/WhatsApp numbers, address, email, currency symbol, opening hours, socials and SEO metadata all live in `frontend/src/config/bakeryConfig.ts`.
 * Edit that file and the whole website updates — navbar, footer, contact page, policies, WhatsApp messages and the JSON-LD structured data.
 
 ### 12. SEO & Structured Data
@@ -186,13 +187,44 @@ Supports all 9 requested categories:
 
 ---
 
+## 📁 Project Structure
+
+```text
+bakery/
+├── frontend/                 # React + Vite SPA (storefront + admin UI)
+│   ├── src/
+│   │   ├── admin/            # API client, auth, catalogue store, admin panels
+│   │   ├── components/       # Storefront sections & shared UI
+│   │   ├── pages/            # One component per route
+│   │   ├── router/           # History-API router + route registry
+│   │   ├── config/           # bakeryConfig.ts — brand, contact, SEO
+│   │   └── data/             # Bundled seed catalogue (offline fallback)
+│   ├── public/               # favicon + _redirects (Netlify SPA fallback)
+│   ├── Dockerfile            # Node build → nginx runtime
+│   ├── nginx.conf            # SPA fallback + /api reverse proxy
+│   ├── package.json
+│   └── vite.config.ts
+├── backend/                  # FastAPI service
+│   ├── app/                  # main, models, schemas, security, routers, seed
+│   ├── requirements.txt
+│   └── Dockerfile
+├── docker-compose.yml        # db + api + web
+└── .env.example              # JWT secret + seeded admin credentials
+```
+
+---
+
 ## 🚀 Running the Project
 
+All frontend commands run from the **`frontend/`** folder:
+
 ```bash
+cd frontend
+
 # Install dependencies
 npm install
 
-# Start Vite development server
+# Start Vite development server (proxies /api to the FastAPI backend)
 npm run dev
 
 # Run production build & TypeScript check
@@ -204,7 +236,197 @@ npm run preview
 
 ---
 
+## 🐳 Run with Docker
+
+The repo ships a multi-stage `frontend/Dockerfile` (Node build → nginx runtime), a
+`frontend/nginx.conf` tuned for this SPA, a `frontend/.dockerignore`, and a `docker-compose.yml`
+at the root that wires up web + API + database.
+
+```bash
+# Build + start in the background → http://localhost:8080
+docker compose up -d --build
+
+# Follow logs / stop
+docker compose logs -f
+docker compose down
+```
+
+Without compose:
+
+```bash
+docker build -t nalamatis-bake-house:latest ./frontend
+docker run -d --name nalamatis-bake-house -p 8080:80 --restart unless-stopped nalamatis-bake-house:latest
+```
+
+What you get:
+
+* **Multi-stage build** — dependencies and `npm run build` run in `node:22-alpine`; only the
+  compiled `dist` is copied into the final `nginx:alpine` image (no Node runtime in production).
+* **SPA routing** — `try_files $uri $uri/ /index.html`, so deep links such as `/order-bag`,
+  `/checkout` and `/terms` return `200` on a hard refresh (the same behaviour Netlify needs from
+  `public/_redirects`).
+* **Caching** — hashed files under `/assets/` are served `immutable` for a year; `index.html` is
+  always revalidated.
+* **Health check** — the container exposes `/healthz`, used by the image's `HEALTHCHECK`
+  (visible as `(healthy)` in `docker ps`).
+
+---
+
+## 🧱 Architecture
+
+| Layer | Tech | Location |
+| --- | --- | --- |
+| Storefront + admin UI | React 19, TypeScript, Tailwind v4, Vite | `frontend/src/` |
+| API | FastAPI, SQLAlchemy 2, Pydantic v2, JWT | `backend/app/` |
+| Database | PostgreSQL 16 | `db` service (volume `bakery-db-data`) |
+| Web server | nginx — static build + `/api` reverse proxy | `frontend/Dockerfile`, `frontend/nginx.conf` |
+
+The storefront renders from `GET /api/catalog` (falling back to the bundled
+`frontend/src/data/productsData.ts` if the API is unreachable), so catalogue edits made in the admin
+panel are visible to every visitor, not just the browser that made them.
+
+---
+
+## 🐘 Backend (FastAPI + PostgreSQL)
+
+### Endpoints
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | — | Health check (used by Docker) |
+| `GET` | `/api/catalog` | — | Products + categories for the storefront |
+| `POST` | `/api/auth/login` | — | OAuth2 password form → JWT access token |
+| `GET` | `/api/auth/me` | ✅ | Current admin account |
+| `POST` | `/api/auth/change-password` | ✅ | Change password (requires the current one) |
+| `POST` | `/api/products` | ✅ | Create product |
+| `PUT` | `/api/products/{id}` | ✅ | Update product |
+| `DELETE` | `/api/products/{id}` | ✅ | Delete product |
+| `POST` | `/api/categories` | ✅ | Create category |
+| `PATCH` | `/api/categories/{name}` | ✅ | Rename category (cascades to products in SQL) |
+| `DELETE` | `/api/categories/{name}` | ✅ | Delete category (409 while products use it) |
+| `POST` | `/api/catalog/reset` | ✅ | Re-seed from `backend/app/seed/catalog.json` |
+| `POST` | `/api/catalog/import` | ✅ | Replace the whole catalogue |
+| `GET` | `/api/geocode?q=…` | — | Address search (proxied Nominatim / OpenStreetMap) |
+| `POST` | `/api/service-areas/check` | — | Is a lat/lng inside an active delivery zone? |
+| `GET` | `/api/service-areas` | ✅ | List delivery areas (including paused ones) |
+| `POST` | `/api/service-areas` | ✅ | Create delivery area |
+| `PUT` | `/api/service-areas/{id}` | ✅ | Replace a delivery area |
+| `PATCH` | `/api/service-areas/{id}` | ✅ | Partial update (used by the on/off toggle) |
+| `DELETE` | `/api/service-areas/{id}` | ✅ | Delete delivery area |
+
+Interactive OpenAPI docs: **http://localhost:8080/api/docs** (or `:8000/docs` when running the API alone).
+
+### Delivery service areas (Nominatim / OpenStreetMap)
+
+Delivery zones are circles: a centre point plus a radius in kilometres. On first boot the API seeds
+**Kakinada** (16.9891, 82.2475, 15 km) so the site is usable immediately.
+
+* Admins manage zones in **Admin → Delivery areas** — search a place by name (geocoded through
+  Nominatim), drag the radius slider, pause a zone with one click.
+* Checkout calls `POST /api/service-areas/check` with the customer's coordinates and shows a green or
+  red result. When a check comes back negative the **Place Order** button is disabled and a WhatsApp
+  link is offered, so an out-of-area order can still be discussed with the bakery.
+* Geocoding is proxied through the API (`backend/app/geocoding.py`), which sends a descriptive
+  `User-Agent`, caches results for 24 hours and throttles outgoing calls to ~1/second as required by
+  the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/). No API key
+  is needed, and the browser never talks to OpenStreetMap directly (so no CORS or rate-limit issues).
+* Adding regions later is just another row: e.g. Rajahmundry at 17.0005, 81.8040 with a 10 km radius
+  makes both cities serviceable at once.
+
+### Configuration (`backend/app/config.py`, overridable by env)
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | `postgresql+psycopg://bakery:bakery@db:5432/bakery` | SQLAlchemy DSN |
+| `JWT_SECRET` | `dev-secret-change-me` | **Change in production** |
+| `ACCESS_TOKEN_MINUTES` | `60` | Access-token lifetime |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `admin123` | Seeded on first boot only |
+| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | Comma separated |
+
+Copy `.env.example` to `.env` at the repo root before deploying and set a real `JWT_SECRET`.
+
+### Run the full stack
+
+```bash
+cp .env.example .env        # edit JWT_SECRET + admin credentials
+docker compose up -d --build
+docker compose logs -f api
+```
+
+The API waits for Postgres, creates its tables and seeds the admin account plus the starter
+catalogue on first boot.
+
+### Run the API alone (hot reload)
+
+```bash
+cd backend
+python -m venv .venv && .venv\Scripts\activate      # Windows
+pip install -r requirements.txt
+set DATABASE_URL=postgresql+psycopg://bakery:bakery@localhost:5432/bakery
+uvicorn app.main:app --reload --port 8000
+```
+
+`npm run dev` (run inside `frontend/`) proxies `/api` to `http://localhost:8000` (see
+`frontend/vite.config.ts`), so the SPA and the API work together on http://localhost:5173.
+
+---
+
+## 🔐 Admin Panel (`/admin`)
+
+A private catalogue manager shipped with the site:
+
+* **Login** — username + password verified by the API (Argon2 hash in PostgreSQL, JWT session in
+  `sessionStorage` for 1 hour). The account is seeded from `ADMIN_USERNAME` / `ADMIN_PASSWORD` — change them in
+  the **Security** tab immediately.
+* **Products** — add, edit and delete items (name, category, price, unit, image URL, description,
+  sizes, flavours, preparation time, best-seller / eggless / chef's-special flags).
+* **Categories** — add, rename (renames cascade to its products) and delete (blocked while products
+  still use it).
+* **Delivery areas** — add, edit, pause or delete delivery zones and set the radius in km. A place
+  search box (OpenStreetMap) fills the coordinates — no map knowledge needed.
+* **Security** — change the password (requires the current one); a forgotten password is reset
+  server-side via the `ADMIN_*` environment variables.
+* **Export / Import / Reset** — download the catalogue as `catalog.json`, restore from a file, or
+  return to the data shipped in `backend/app/seed/catalog.json`.
+* **Confirmations** — destructive actions (delete product / category / delivery area, catalogue
+  reset) use the in-app dialog from `frontend/src/components/dialogs/` instead of the browser's
+  grey `window.confirm()` box. Use it anywhere else with:
+  `const { confirm } = useDialog(); if (!(await confirm({ title: '…', tone: 'danger' }))) return;`
+
+The public **Products** page and the checkout read the same API, so edits appear on the site
+immediately.
+
+> ⚠️ **Before going live:** set a strong `JWT_SECRET`, change the seeded admin password, put the
+> database behind a backup strategy, and serve the stack over HTTPS (the JWT is sent as a bearer
+> token). The `/admin` route is intentionally absent from the navbar — share the URL only with
+> staff.
+
+---
+
+## 🖼 Brand logo
+
+The official mark is kept as a master file at `frontend/src/assets/brand/logo-master-1254.png`
+(1254 × 1254 transparent PNG, ~2 MB — deliberately **outside** `public/` so it is never shipped).
+
+`frontend/scripts/generate-logos.mjs` (no dependencies) produces the web-ready files:
+
+| File | Dimensions | Used for |
+| --- | --- | --- |
+| `logo-192.png` | 192² (~74 KB) | Navbar, footer, admin header & login (`<BrandLogo />`), `apple-touch-icon` |
+| `logo-32.png` | 32² (~3 KB) | Browser favicon |
+| `logo-512.png` / `logo.png` | 512² (~450 KB) | Social previews, print, anything large |
+
+```bash
+node frontend/scripts/generate-logos.mjs   # run from the repo root after replacing the master
+```
+
+`frontend/src/components/BrandLogo.tsx` renders the mark inside a cream circle, because the artwork
+is dark-brown ink on transparency and would otherwise disappear on the dark chocolate theme. Swap
+the artwork and re-run the script; every placement updates automatically.
+
+---
+
 ## 🛠 Configuration File
 
 All business details, placeholders, phone numbers, and WhatsApp numbers can be updated in a single file:
-👉 `src/config/bakeryConfig.ts`
+👉 `frontend/src/config/bakeryConfig.ts`
