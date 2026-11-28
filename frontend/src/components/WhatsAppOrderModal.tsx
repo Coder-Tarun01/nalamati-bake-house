@@ -3,9 +3,24 @@ import { X, Plus } from 'lucide-react';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { useBakery } from '../context/BakeryContext';
 import { buildWhatsAppUrl, createProductOrderMessage } from '../config/bakeryConfig';
+import {
+  SIZE_HALF_KG,
+  SIZE_ONE_KG,
+  egglessSurchargeFor,
+  priceForSize,
+  unitPriceFor,
+} from '../utils/pricing';
 
 export const WhatsAppOrderModal: React.FC = () => {
-  const { activeOrderProduct, closeOrderModal, config, addToCart, showToast } = useBakery();
+  const {
+    activeOrderProduct,
+    activeOrderOptions,
+    closeOrderModal,
+    config,
+    addToCart,
+    showToast,
+    setIsCustomCakeModalOpen,
+  } = useBakery();
 
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [isEggless, setIsEggless] = useState<boolean>(false);
@@ -15,8 +30,12 @@ export const WhatsAppOrderModal: React.FC = () => {
 
   useEffect(() => {
     if (activeOrderProduct) {
-      setSelectedSize(activeOrderProduct.sizes?.[0] || activeOrderProduct.unit || 'Standard');
-      setIsEggless(false);
+      setSelectedSize(
+        activeOrderOptions?.size || activeOrderProduct.sizes?.[0] || SIZE_HALF_KG
+      );
+      setIsEggless(
+        Boolean(activeOrderOptions?.isEggless) && Boolean(activeOrderProduct.isEgglessAvailable)
+      );
       setCustomMessage('');
       setDeliveryDate('');
       setCustomerNotes('');
@@ -24,14 +43,19 @@ export const WhatsAppOrderModal: React.FC = () => {
     } else {
       document.body.style.overflow = 'auto';
     }
-  }, [activeOrderProduct]);
+  }, [activeOrderProduct, activeOrderOptions]);
 
   if (!activeOrderProduct) return null;
+
+  const sizes = activeOrderProduct.sizes?.length
+    ? activeOrderProduct.sizes
+    : [SIZE_HALF_KG, SIZE_ONE_KG];
+  const unitPrice = unitPriceFor(activeOrderProduct, selectedSize, isEggless);
 
   const orderMessage = createProductOrderMessage({
     bakeryName: config.brandName,
     productName: activeOrderProduct.name,
-    price: `${config.currencySymbol}${activeOrderProduct.price.toLocaleString('en-IN')} (${activeOrderProduct.unit || 'standard'})`,
+    price: `${config.currencySymbol}${unitPrice.toLocaleString('en-IN')}`,
     size: selectedSize,
     isEggless: activeOrderProduct.isEgglessAvailable ? isEggless : undefined,
     customMessage: customMessage.trim() || undefined,
@@ -48,7 +72,7 @@ export const WhatsAppOrderModal: React.FC = () => {
   };
 
   const handleAddToBag = () => {
-    addToCart(activeOrderProduct, selectedSize, isEggless, customMessage);
+    addToCart(activeOrderProduct, selectedSize, isEggless, customMessage, unitPrice);
     closeOrderModal();
   };
 
@@ -88,7 +112,9 @@ export const WhatsAppOrderModal: React.FC = () => {
               {activeOrderProduct.name}
             </h3>
             <p className="text-xs text-[#FFF8EF]/80 mt-0.5">
-              Guide Price: <strong>{config.currencySymbol}{activeOrderProduct.price.toLocaleString('en-IN')}</strong> ({activeOrderProduct.unit || 'Standard'})
+              {config.currencySymbol}
+              {unitPrice.toLocaleString('en-IN')} · {selectedSize}
+              {isEggless ? ' · Eggless' : ''}
             </p>
           </div>
         </div>
@@ -101,29 +127,31 @@ export const WhatsAppOrderModal: React.FC = () => {
           </p>
 
           {/* Size / Weight Selection */}
-          {activeOrderProduct.sizes && activeOrderProduct.sizes.length > 0 && (
-            <div>
-              <label className="block text-xs font-bold text-[#3B2118] uppercase tracking-wider mb-2">
-                Select Size / Weight / Quantity:
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {activeOrderProduct.sizes.map((size) => (
-                  <button
-                    key={size}
-                    type="button"
-                    onClick={() => setSelectedSize(size)}
-                    className={`py-2 px-3 text-xs font-semibold rounded-xl border text-center transition-all ${
-                      selectedSize === size
-                        ? 'bg-[#3B2118] text-white border-[#3B2118] shadow-xs'
-                        : 'bg-[#FFF8EF] text-[#3B2118] border-[#EADCCB] hover:border-[#3B2118]'
-                    }`}
-                  >
-                    {size}
-                  </button>
-                ))}
-              </div>
+          <div>
+            <label className="block text-xs font-bold text-[#3B2118] uppercase tracking-wider mb-2">
+              Select Size:
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {sizes.map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => setSelectedSize(size)}
+                  className={`py-2 px-3 text-xs font-semibold rounded-xl border text-center transition-all ${
+                    selectedSize === size
+                      ? 'bg-[#3B2118] text-white border-[#3B2118] shadow-xs'
+                      : 'bg-[#FFF8EF] text-[#3B2118] border-[#EADCCB] hover:border-[#3B2118]'
+                  }`}
+                >
+                  <span className="block capitalize">{size}</span>
+                  <span className="block text-[10px] font-medium opacity-80">
+                    {config.currencySymbol}
+                    {priceForSize(activeOrderProduct, size).toLocaleString('en-IN')}
+                  </span>
+                </button>
+              ))}
             </div>
-          )}
+          </div>
 
           {/* Eggless Option (if available) */}
           {activeOrderProduct.isEgglessAvailable && (
@@ -133,7 +161,12 @@ export const WhatsAppOrderModal: React.FC = () => {
                   🌱 Dietary Preference: Eggless
                 </p>
                 <p className="text-[11px] text-[#3B2118]/70">
-                  Prepared using 100% vegetarian ingredients without compromising taste.
+                  100% vegetarian sponge without eggs — adds{' '}
+                  <strong>
+                    {config.currencySymbol}
+                    {egglessSurchargeFor(activeOrderProduct, selectedSize)}
+                  </strong>{' '}
+                  for {selectedSize}. Standard cakes are egg.
                 </p>
               </div>
 
@@ -154,7 +187,7 @@ export const WhatsAppOrderModal: React.FC = () => {
           )}
 
           {/* Inscription / Message on Cake (for cakes) */}
-          {(activeOrderProduct.category.includes('Cake') || activeOrderProduct.category === 'Desserts') && (
+          {(activeOrderProduct.category.includes('Cake')) && (
             <div>
               <label className="block text-xs font-bold text-[#3B2118] uppercase tracking-wider mb-1.5">
                 Message to Inscribe on Cake (Optional):
@@ -218,6 +251,18 @@ export const WhatsAppOrderModal: React.FC = () => {
               {orderMessage}
             </pre>
           </div>
+
+          {/* Large / custom cakes are quoted, never priced on the site */}
+          <button
+            type="button"
+            onClick={() => {
+              closeOrderModal();
+              setIsCustomCakeModalOpen(true);
+            }}
+            className="w-full text-center text-xs font-bold text-[#751F2B] hover:underline"
+          >
+            Need 2 kg or more, or a custom design? Request a quote instead →
+          </button>
 
           {/* Actions */}
           <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">

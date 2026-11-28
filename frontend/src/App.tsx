@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { BakeryProvider, useBakery } from './context/BakeryContext';
 import { RouterProvider, useRouter } from './router/Router';
 import { getRouteMeta } from './router/routes';
-import { loadCatalog } from './admin/catalogStore';
+import { startCatalogSync } from './admin/catalogStore';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { DialogProvider } from './components/dialogs/DialogProvider';
@@ -52,10 +52,9 @@ export function AppContent() {
   const { path } = useRouter();
   const { config } = useBakery();
 
-  // Load the live catalogue once; falls back to the bundled data if the API is down.
-  useEffect(() => {
-    void loadCatalog();
-  }, []);
+  // Live catalogue: loads from the database and stays in sync via Server-Sent Events, so an
+  // admin edit shows up on every open device without a refresh.
+  useEffect(() => startCatalogSync(), []);
 
   // Every page starts at the top of the viewport — or at the requested in-page anchor.
   useEffect(() => {

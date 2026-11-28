@@ -29,6 +29,10 @@ export const About: React.FC = () => {
           <p className="mt-3 sm:mt-4 text-sm sm:text-base md:text-lg text-[#3B2118]/80 leading-relaxed font-normal">
             Every morning before dawn breaks, our ovens glow warm with the finest flours, cultured butter, and pure chocolate.
           </p>
+          <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#EADCCB]/40 border border-[#EADCCB] px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold text-[#751F2B]">
+            <span aria-hidden="true">🎂</span>
+            Freshly baked &amp; delivered exclusively in Kakinada and surrounding areas.
+          </p>
         </div>
 
         {/* Split Grid */}
@@ -38,47 +42,34 @@ export const About: React.FC = () => {
           <div className="lg:col-span-6 relative">
             <div className="relative mx-auto max-w-md lg:max-w-none">
               
-              {/* Primary Image: Storefront / Display Boutique */}
+              {/* Primary Image: our actual shop front (photo supplied by the bakery) */}
               <div className="rounded-3xl overflow-hidden shadow-xl border-4 border-white aspect-4/3 relative group">
                 <img
-                  src="https://images.unsplash.com/photo-1555396273-367ea4eb4db5?q=80&w=900&auto=format&fit=crop"
-                  alt={`${config.brandName} Storefront & Bakery Boutique`}
+                  src="/store-photo.jpg"
+                  alt={`${config.brandName} shop front with our new banner in Turangi, Kakinada`}
                   className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-500"
                   loading="lazy"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#3B2118]/80 via-transparent to-transparent" />
-                
-                {/* Storefront Reference Tag */}
+
+                {/* Shop detail tag */}
                 <div className="absolute bottom-3 sm:bottom-4 left-3 sm:left-4 right-3 sm:right-4 bg-white/95 backdrop-blur-md p-2.5 sm:p-3 rounded-xl border border-[#EADCCB] text-left">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div>
                       <p className="text-[9px] sm:text-[10px] uppercase font-bold text-[#C89555] tracking-wider">
-                        Storefront & Counter
+                        Our Bakehouse
                       </p>
                       <p className="text-xs font-bold text-[#3B2118]">
-                        Warm Bakery Boutique
+                        {config.address}
                       </p>
                     </div>
-                    <span className="text-[9px] sm:text-[10px] bg-[#EADCCB]/60 text-[#3B2118] px-2 py-0.5 rounded font-mono">
-                      Reference Placeholder
+                    <span className="text-[9px] sm:text-[10px] bg-[#EADCCB]/60 text-[#3B2118] px-2 py-0.5 rounded">
+                      Turangi, Kakinada
                     </span>
                   </div>
                   <p className="text-[10px] sm:text-[11px] text-[#3B2118]/70 mt-1 leading-tight">
-                    Visit us daily for hot croissants, sourdough loaves, and display cakes.
+                    This is our shop — drop in for freshly baked cakes, pastries and daily bakes.
                   </p>
-                </div>
-              </div>
-
-              {/* Inset Secondary Image: Master Chef at Work */}
-              <div className="absolute -bottom-6 -right-3 sm:-bottom-8 sm:-right-8 w-36 sm:w-56 aspect-square rounded-2xl overflow-hidden shadow-2xl border-4 border-white hidden sm:block bg-white">
-                <img
-                  src="https://images.unsplash.com/photo-1556910103-1c02745aae4d?q=80&w=600&auto=format&fit=crop"
-                  alt="Pastry Chef Handcrafting Celebration Cake"
-                  className="w-full h-full object-cover"
-                  loading="lazy"
-                />
-                <div className="absolute bottom-2 left-2 right-2 bg-[#3B2118]/90 text-white text-[10px] font-semibold text-center py-1 rounded">
-                  Crafted by Hand
                 </div>
               </div>
 

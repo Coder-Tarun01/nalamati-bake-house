@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Phone, MapPin, Clock, Mail, Sparkles, AlertCircle } from 'lucide-react';
+import { Phone, MapPin, Clock, Mail, Sparkles, AlertCircle, Truck } from 'lucide-react';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { InstagramIcon } from './InstagramIcon';
 import { useBakery } from '../context/BakeryContext';
@@ -191,6 +191,23 @@ export const Contact: React.FC = () => {
                 </div>
               </div>
 
+              {/* Service Area & Delivery Coverage */}
+              <div className="flex items-start gap-4">
+                <div className="w-10 h-10 rounded-xl bg-[#FFF8EF] border border-[#EADCCB] flex items-center justify-center text-[#751F2B] shrink-0">
+                  <Truck className="w-5 h-5 text-[#C89555]" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold uppercase text-[#3B2118]/50">Service Area</p>
+                  <p className="text-sm font-semibold text-[#3B2118]">
+                    Kakinada &amp; Surrounding Areas
+                  </p>
+                  <p className="text-[11px] text-[#3B2118]/60">
+                    Freshly baked &amp; delivered exclusively in Kakinada and surrounding areas.
+                    Delivery charges vary by place and distance.
+                  </p>
+                </div>
+              </div>
+
               {/* Opening Hours */}
               <div className="flex items-start gap-4">
                 <div className="w-10 h-10 rounded-xl bg-[#FFF8EF] border border-[#EADCCB] flex items-center justify-center text-[#C89555] shrink-0">
@@ -222,27 +239,32 @@ export const Contact: React.FC = () => {
 
             </div>
 
-            {/* Embedded Google Maps Placeholder */}
+            {/* Embedded Google Maps location — the exact pin shared by the bakery */}
             <div className="bg-white rounded-3xl overflow-hidden border border-[#EADCCB] shadow-2xs">
               <div className="p-3 bg-[#3B2118] text-white flex items-center justify-between text-xs px-4">
                 <span className="font-semibold flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-[#C89555]" />
                   Google Maps Location
                 </span>
-                <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded font-mono">
-                  Embed Placeholder
-                </span>
+                <a
+                  href={config.googleMapsPlaceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[10px] bg-white/20 hover:bg-white/30 px-2 py-0.5 rounded font-semibold transition-colors"
+                >
+                  Open in Maps ↗
+                </a>
               </div>
               <div className="relative h-64 w-full bg-[#EADCCB]/30">
                 <iframe
-                  title="Bakery Location Map"
+                  title={`${config.brandName} location on Google Maps`}
                   src={config.googleMapsEmbedUrl}
                   width="100%"
                   height="100%"
                   style={{ border: 0 }}
-                  allowFullScreen={false}
+                  allowFullScreen
                   loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
+                  referrerPolicy="strict-origin-when-cross-origin"
                   className="w-full h-full"
                 />
               </div>
@@ -349,8 +371,9 @@ export const Contact: React.FC = () => {
                     >
                       <option value="Birthday Cake">Birthday Cake</option>
                       <option value="Wedding Cake">Wedding Cake</option>
+                      <option value="Reception / Large Gathering">Reception / Large Gathering</option>
                       <option value="Custom Theme Cake">Custom Theme Cake</option>
-                      <option value="Pastries & Bread Catering">Pastries & Bread Catering</option>
+                      <option value="2 kg+ / Custom Quote">2 kg+ / Custom Quote</option>
                       <option value="Corporate / Large Event">Corporate / Large Event</option>
                       <option value="General Bakery Question">General Bakery Question</option>
                     </select>

@@ -116,20 +116,26 @@ RewriteRule . /index.html [L]
 * 4 Craft Pillars: *Fresh Ingredients*, *Quality & Taste*, *Customer Satisfaction*, and *Custom Orders*.
 
 ### 4. Product Catalogue (`Products.tsx`)
-Supports all 9 requested categories:
-1. **Birthday Cakes**
-2. **Wedding Cakes**
-3. **Custom Cakes**
-4. **Pastries**
-5. **Cupcakes**
-6. **Cookies**
-7. **Biscuits**
-8. **Desserts**
-9. **Other Bakery Specials**
+
+Two categories, seeded as the default catalogue and fully editable from the Admin Panel:
+
+| Category | Cakes |
+| --- | --- |
+| **Cool Cakes** (13) | Vennilla, Strawberry, Butter Scotch, Pine Apple, Black Currant, Milk Almond, Black Forest, Red Velvet, Chocolate, Belgium Chocolate, Choco Almond, Choco Chips, Chocolate Truffle |
+| **Normal Cakes** (2) | Normal Cake, Chocolate |
+
+**Pricing rules**
+* Every listed price is the **500g** price; **1kg is double** the 500g price (Vennilla: ₹300 → ₹600).
+* **2kg and above** (2, 3, 4, 5 … 8kg+) or custom designs are **not priced on the site** — the
+  “Request a quote” flow sends occasion, weight, flavour, design notes and the delivery address to
+  WhatsApp (+91 95177 57777) so the shop confirms the final cake and delivery charges.
+* **Eggless** is an add-on for non-chocolate cakes only: **+₹50** (500g) / **+₹100** (1kg).
+  Chocolate, Belgium Chocolate, Choco Almond, Choco Chips and Chocolate Truffle have **no eggless
+  option** — the storefront hides it and the API rejects it with a 400.
 
 **Features:**
 * Responsive category tabs with horizontal scrolling on mobile.
-* Instant search query bar (filters by cake name, flavor, or description).
+* Instant search query bar (filters by cake name, flavour, or description).
 * Dietary quick toggles (`🌱 Eggless Available` and `⭐ Best Sellers`).
 * Dual-action buttons on every card:
   * **Order Now**: Opens the WhatsApp order configuration modal.
@@ -301,37 +307,83 @@ panel are visible to every visitor, not just the browser that made them.
 | `POST` | `/api/products` | ✅ | Create product |
 | `PUT` | `/api/products/{id}` | ✅ | Update product |
 | `DELETE` | `/api/products/{id}` | ✅ | Delete product |
+| `DELETE` | `/api/products` | ✅ | Delete **all** products (categories kept) |
 | `POST` | `/api/categories` | ✅ | Create category |
 | `PATCH` | `/api/categories/{name}` | ✅ | Rename category (cascades to products in SQL) |
 | `DELETE` | `/api/categories/{name}` | ✅ | Delete category (409 while products use it) |
 | `POST` | `/api/catalog/reset` | ✅ | Re-seed from `backend/app/seed/catalog.json` |
 | `POST` | `/api/catalog/import` | ✅ | Replace the whole catalogue |
-| `GET` | `/api/geocode?q=…` | — | Address search (proxied Nominatim / OpenStreetMap) |
-| `POST` | `/api/service-areas/check` | — | Is a lat/lng inside an active delivery zone? |
-| `GET` | `/api/service-areas` | ✅ | List delivery areas (including paused ones) |
-| `POST` | `/api/service-areas` | ✅ | Create delivery area |
-| `PUT` | `/api/service-areas/{id}` | ✅ | Replace a delivery area |
-| `PATCH` | `/api/service-areas/{id}` | ✅ | Partial update (used by the on/off toggle) |
-| `DELETE` | `/api/service-areas/{id}` | ✅ | Delete delivery area |
+| `POST` | `/api/uploads/product-image` | ✅ | Upload a product photo (multipart `file`) → `{ url, size }` |
+| `POST` | `/api/uploads/gallery-image` | ✅ | Upload a gallery photo into `media/gallery` → `{ url, size }` |
+| `GET` | `/api/gallery` | — | Published gallery photos (empty until the owner adds real ones) |
+| `POST` | `/api/gallery` | ✅ | Add a gallery photo (title, category, image, tags, description) |
+| `PUT` | `/api/gallery/{id}` | ✅ | Edit a gallery photo (replacing the image deletes the old file) |
+| `DELETE` | `/api/gallery/{id}` | ✅ | Remove a gallery photo and its uploaded file |
+| `GET` | `/api/testimonials` | — | Published customer reviews (empty until the owner adds real ones) |
+| `POST` | `/api/testimonials` | ✅ | Publish a review (name, rating 1–5, review text, occasion, date) |
+| `PUT` | `/api/testimonials/{id}` | ✅ | Edit a review |
+| `DELETE` | `/api/testimonials/{id}` | ✅ | Remove a review |
+| `POST` | `/api/service-areas/validate` | — | **Strict order gate** (`{ serviceAreaId }`) → 404 unknown / 409 inactive, both “Service not available at this area” |
+| `GET` | `/api/service-areas` | — | **Active** service areas (feeds the checkout searchable dropdown) |
+| `GET` | `/api/service-areas/all` | ✅ | Every service area, inactive ones included (admin panel) |
+| `POST` | `/api/service-areas` | ✅ | Add a service area (locality + 6-digit pincode) |
+| `PATCH` | `/api/service-areas/{id}` | ✅ | Edit the locality/pincode or toggle `is_active` |
+| `DELETE` | `/api/service-areas/{id}` | ✅ | Remove a service area |
 
 Interactive OpenAPI docs: **http://localhost:8080/api/docs** (or `:8000/docs` when running the API alone).
 
-### Delivery service areas (Nominatim / OpenStreetMap)
+### Product images (local files, no external hosting)
 
-Delivery zones are circles: a centre point plus a radius in kilometres. On first boot the API seeds
-**Kakinada** (16.9891, 82.2475, 15 km) so the site is usable immediately.
+Product photos are uploaded from **Admin → Products → Add/Edit product** and stored as ordinary
+files — the media folder is part of the repo, not the database:
 
-* Admins manage zones in **Admin → Delivery areas** — search a place by name (geocoded through
-  Nominatim), drag the radius slider, pause a zone with one click.
-* Checkout calls `POST /api/service-areas/check` with the customer's coordinates and shows a green or
-  red result. When a check comes back negative the **Place Order** button is disabled and a WhatsApp
-  link is offered, so an out-of-area order can still be discussed with the bakery.
-* Geocoding is proxied through the API (`backend/app/geocoding.py`), which sends a descriptive
-  `User-Agent`, caches results for 24 hours and throttles outgoing calls to ~1/second as required by
-  the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/). No API key
-  is needed, and the browser never talks to OpenStreetMap directly (so no CORS or rate-limit issues).
-* Adding regions later is just another row: e.g. Rajahmundry at 17.0005, 81.8040 with a 10 km radius
-  makes both cities serviceable at once.
+```
+backend/media/products/<random>.png   # written by the API
+        └── served at /media/products/<random>.png
+backend/media/gallery/<random>.png    # gallery photos from Admin → Gallery
+        └── served at /media/gallery/<random>.png
+```
+
+* Uploads go through `POST /api/uploads/product-image` (admin token required). Only **PNG, JPEG and
+  WebP** are accepted up to **5 MB**; the file's magic bytes are checked, not just its declared type.
+* Files are served by FastAPI at `/media/…`; nginx proxies `/media/` to the API with a 30-day cache
+  (Vite proxies it in dev). Filenames are random UUIDs, so a URL's bytes never change.
+* In Docker the folder is bind-mounted (`./backend/media:/app/media`), so uploads land in the repo,
+  survive `docker compose up --build`, and can be committed with the code. `MEDIA_ROOT`,
+  `MEDIA_URL_PATH` and `MAX_UPLOAD_MB` can be overridden in `.env`.
+* Deleting a product (or replacing its photo) removes the orphaned file. Catalogue *reset*/*import*
+  deliberately leave files alone, because an exported catalogue can be re-imported verbatim.
+
+### Service areas (searchable dropdown at checkout)
+
+Delivery is **pincode-based, not geocoded**. The API owns a `service_areas` table
+(`id`, `locality` **unique**, `pincode`, `is_active`) and checkout accepts an order only for one of
+its **active** rows. There is no map service in the stack — `docker compose` runs exactly three
+services: `db`, `api`, `web`.
+
+* **Seeding is automatic and idempotent.** On boot the API inserts the 61 verified Kakinada
+  localities — 533001 (Auto Nagar, Ayodhya Nagar, G O Colony, Kakinada Industrial Area, Kakinada
+  Port, Pallamraju Nagar, Perrajupeta, Ramakrishna Rao Peta, Revenue Colony, Sanjay Nagar PHC,
+  Shanti Nagar, Surya Rao Peta, Suryanarayana Puram), 533002 (Jagannaickpur, Yetimoga), 533003
+  (18 colonies incl. JNTU, SBI Officers Colony, Sasikanth Nagar), 533004 (Gandhi Nagar, Pratap
+  Nagar, Rama Rao Peta), 533005 (Sarpavaram, Ramanayyapeta, Vakalapudi, Nemam, Panasapadu, Panduru,
+  Thammavaram, Rayudupalem …), 533006 (Indra Palem, Karakuduru, Repuru), 533016 (Turangi, Kovvuru,
+  Penuguduru, Nadakuduru, Aratlakatta, Drivers Colony), 533461 (Obja Township - Chollangi) and
+  533462 (Karapa, Sahapuram). Re-runs match on `locality` (case-insensitive), so restarts never
+  duplicate rows and locally edited/paused rows are preserved.
+* **Admin → Service Areas** lists every locality, adds a new one, edits its name/pincode, toggles
+  it **active/inactive**, or removes it. Duplicate localities answer `409`, a pincode that isn't
+  six digits answers `422`.
+* **Checkout** has no free-text city/state/pincode inputs. Instead there is one **mandatory,
+  searchable dropdown** (`ServiceAreaPicker`) fed by `GET /api/service-areas`: type to filter by
+  locality or pincode, `↑`/`↓` to move, `Enter` to pick, `Esc` to close; options render as
+  **“Locality - Pincode”**. A separate free-text field collects the **door number / street /
+  landmark**. The WhatsApp order carries the address line followed by `Locality - Pincode`.
+* **Strict backend validation:** the Place Order button is disabled while no area is active, and on
+  submit the page calls `POST /api/service-areas/validate` with the selected row id. An unknown id
+  is rejected with **404** and a row whose `is_active` is false with **409** — both with the message
+  **“Service not available at this area”** — so no order is ever opened for an unlisted or inactive
+  locality, even if it was switched off while the page was open.
 
 ### Configuration (`backend/app/config.py`, overridable by env)
 
@@ -378,12 +430,19 @@ A private catalogue manager shipped with the site:
 * **Login** — username + password verified by the API (Argon2 hash in PostgreSQL, JWT session in
   `sessionStorage` for 1 hour). The account is seeded from `ADMIN_USERNAME` / `ADMIN_PASSWORD` — change them in
   the **Security** tab immediately.
-* **Products** — add, edit and delete items (name, category, price, unit, image URL, description,
-  sizes, flavours, preparation time, best-seller / eggless / chef's-special flags).
-* **Categories** — add, rename (renames cascade to its products) and delete (blocked while products
-  still use it).
-* **Delivery areas** — add, edit, pause or delete delivery zones and set the radius in km. A place
-  search box (OpenStreetMap) fills the coordinates — no map knowledge needed.
+* **Products** — add, edit and delete cakes (name, category, 500g price, 1kg price, photo upload,
+  description, flavours, preparation time, best-seller / chef's-special flags, eggless option).
+* **Categories** — add, rename (renames cascade to its cakes) and delete (blocked while cakes still
+  use it). The shop ships with **Cool Cakes** and **Normal Cakes**.
+* **Service Areas** — view, add, edit (locality + pincode) and toggle active/inactive, or remove a
+  locality. Only active rows appear in the checkout dropdown; the API rejects orders for anything
+  else. The list ships with the 61 Kakinada localities.
+* **Gallery** — upload real photos (PNG/JPEG/WebP up to 5 MB) with a title, category, tags and
+  description. The public gallery shows exactly this list (with category filters, lightbox and a
+  WhatsApp “ask for photos” empty state while no photo is published).
+* **Testimonials** — publish genuine customer reviews (name, locality, occasion, rating 1–5, date,
+  verified tick). The average rating and review count shown on the site are calculated from these
+  rows; nothing is hard-coded.
 * **Security** — change the password (requires the current one); a forgotten password is reset
   server-side via the `ADMIN_*` environment variables.
 * **Export / Import / Reset** — download the catalogue as `catalog.json`, restore from a file, or
@@ -406,23 +465,25 @@ immediately.
 ## 🖼 Brand logo
 
 The official mark is kept as a master file at `frontend/src/assets/brand/logo-master-1254.png`
-(1254 × 1254 transparent PNG, ~2 MB — deliberately **outside** `public/` so it is never shipped).
+(1254 × 1254 PNG, ~1.2 MB — deliberately **outside** `public/` so it is never shipped).
 
-`frontend/scripts/generate-logos.mjs` (no dependencies) produces the web-ready files:
+`frontend/scripts/generate-logos.mjs` (no dependencies) trims the artwork to the emblem, applies a
+circular alpha mask and produces the web-ready files:
 
 | File | Dimensions | Used for |
 | --- | --- | --- |
-| `logo-192.png` | 192² (~74 KB) | Navbar, footer, admin header & login (`<BrandLogo />`), `apple-touch-icon` |
+| `logo-192.png` | 192² (~58 KB) | Navbar, footer, admin header & login (`<BrandLogo />`), `apple-touch-icon` |
 | `logo-32.png` | 32² (~3 KB) | Browser favicon |
-| `logo-512.png` / `logo.png` | 512² (~450 KB) | Social previews, print, anything large |
+| `logo-512.png` / `logo.png` | 512² (~350 KB) | Social previews, print, anything large |
 
 ```bash
 node frontend/scripts/generate-logos.mjs   # run from the repo root after replacing the master
 ```
 
-`frontend/src/components/BrandLogo.tsx` renders the mark inside a cream circle, because the artwork
-is dark-brown ink on transparency and would otherwise disappear on the dark chocolate theme. Swap
-the artwork and re-run the script; every placement updates automatically.
+`frontend/src/components/BrandLogo.tsx` renders the PNG as-is: the mark is a gold emblem on a black
+disc with transparent corners, so it needs no plate, ring or clipping and stays legible on both the
+cream pages and the chocolate theme. Swap the artwork and re-run the script; every placement updates
+automatically.
 
 ---
 

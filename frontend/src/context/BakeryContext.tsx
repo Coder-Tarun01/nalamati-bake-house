@@ -11,7 +11,9 @@ interface BakeryContextType {
 
   // Modals & Drawers
   activeOrderProduct: ProductItem | null;
-  openOrderModal: (product: ProductItem) => void;
+  /** Size / egg preference picked on the product card, used to pre-fill the order modal. */
+  activeOrderOptions: { size?: string; isEggless?: boolean } | null;
+  openOrderModal: (product: ProductItem, options?: { size?: string; isEggless?: boolean }) => void;
   closeOrderModal: () => void;
 
   isCustomCakeModalOpen: boolean;
@@ -23,7 +25,7 @@ interface BakeryContextType {
 
   // Cart / Bag functionality
   cart: CartItem[];
-  addToCart: (product: ProductItem, selectedSize?: string, isEggless?: boolean, customMessage?: string) => void;
+  addToCart: (product: ProductItem, selectedSize?: string, isEggless?: boolean, customMessage?: string, unitPrice?: number) => void;
   removeFromCart: (index: number) => void;
   updateQuantity: (index: number, quantity: number) => void;
   clearCart: () => void;
@@ -81,6 +83,10 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [themeMode]);
 
   const [activeOrderProduct, setActiveOrderProduct] = useState<ProductItem | null>(null);
+  const [activeOrderOptions, setActiveOrderOptions] = useState<{
+    size?: string;
+    isEggless?: boolean;
+  } | null>(null);
   const [isCustomCakeModalOpen, setIsCustomCakeModalOpen] = useState(false);
   const [lightboxItem, setLightboxItem] = useState<GalleryItem | null>(null);
   
@@ -120,12 +126,17 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const [toast, setToast] = useState<string | null>(null);
 
-  const openOrderModal = (product: ProductItem) => {
+  const openOrderModal = (
+    product: ProductItem,
+    options?: { size?: string; isEggless?: boolean }
+  ) => {
     setActiveOrderProduct(product);
+    setActiveOrderOptions(options ?? null);
   };
 
   const closeOrderModal = () => {
     setActiveOrderProduct(null);
+    setActiveOrderOptions(null);
   };
 
   const openLightbox = (item: GalleryItem) => {
@@ -144,7 +155,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Cart operations
-  const addToCart = (product: ProductItem, selectedSize?: string, isEggless = false, customMessage = '') => {
+  const addToCart = (product: ProductItem, selectedSize?: string, isEggless = false, customMessage = '', unitPrice?: number) => {
     setCart(prev => {
       const existingIndex = prev.findIndex(
         item => item.product.id === product.id &&
@@ -157,7 +168,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         next[existingIndex].quantity += 1;
         return next;
       }
-      return [...prev, { product, quantity: 1, selectedSize, isEggless, customMessage }];
+      return [...prev, { product, quantity: 1, selectedSize, isEggless, customMessage, unitPrice }];
     });
     showToast(`Added "${product.name}" to your order list!`);
   };
@@ -201,26 +212,27 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       msg += `• Mobile: ${details.mobile}\n\n`;
 
       msg += `*DELIVERY ADDRESS*\n`;
-      if (details.houseNumber) msg += `${details.houseNumber}\n`;
-      msg += `${details.city}, ${details.state} - ${details.pincode}\n`;
-      if (details.landmark) msg += `Landmark: ${details.landmark}\n`;
-      msg += `\n`;
+      msg += `${details.addressLine}\n`;
+      msg += `${details.locality} - ${details.pincode}\n\n`;
     }
 
     let total = 0;
     cart.forEach((item, idx) => {
-      const itemTotal = item.product.price * item.quantity;
+      const unit = item.unitPrice ?? item.product.price;
+      const itemTotal = unit * item.quantity;
       total += itemTotal;
       msg += `${idx + 1}. *${item.product.name}* (x${item.quantity})\n`;
       if (item.selectedSize) msg += `   Size/Unit: ${item.selectedSize}\n`;
+      msg += `   Unit Price: ${config.currencySymbol}${unit.toLocaleString('en-IN')}\n`;
       if (item.isEggless) msg += `   Preference: Eggless (Vegetarian)\n`;
       if (item.customMessage) msg += `   Message on Cake: "${item.customMessage}"\n`;
       msg += `   Subtotal: ${config.currencySymbol}${itemTotal.toLocaleString('en-IN')}\n\n`;
     });
 
-    msg += `*Estimated Total:* ~${config.currencySymbol}${total.toLocaleString('en-IN')}\n\n`;
+    msg += `*Estimated Total:* ~${config.currencySymbol}${total.toLocaleString('en-IN')} *(Excluding delivery charges)*\n`;
+    msg += `*Delivery Charges:* Please contact us directly for delivery charges — charges vary depending on the place and distance.\n\n`;
     if (details) msg += `I agree to the Refund Policy.\n\n`;
-    msg += `Please let me know about availability, confirmation, and payment options. Thank you!`;
+    msg += `Please let me know about availability, delivery charges, confirmation, and payment options. Thank you!`;
 
     const url = buildWhatsAppUrl(config.whatsappNumberRaw, msg);
     window.open(url, '_blank');
@@ -250,6 +262,13 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ...(postalCode ? { "postalCode": postalCode } : {}),
             "addressCountry": "IN",
           },
+          // Exact map pin — keeps search engines' location data in sync with the map embed.
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": config.latitude,
+            "longitude": config.longitude,
+          },
+          "hasMap": config.googleMapsPlaceUrl,
           ...(config.socialLinks.instagram ? { "sameAs": [config.socialLinks.instagram] } : {}),
           "openingHours": [
             config.openingHours.weekdays,
@@ -270,6 +289,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         themeMode,
         toggleThemeMode,
         activeOrderProduct,
+        activeOrderOptions,
         openOrderModal,
         closeOrderModal,
         isCustomCakeModalOpen,

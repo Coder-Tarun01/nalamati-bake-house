@@ -1,30 +1,22 @@
 import { productsData } from '../data/productsData';
 import type { ProductItem } from '../types/bakery';
-import { api, type ProductInput } from './api';
+import { api, catalogStreamUrl, type CatalogResponse, type ProductInput } from './api';
 
 /**
  * Catalogue store shared by the storefront and the admin panel.
  *
- * The FastAPI backend is the source of truth; the bundled `productsData` is used as an
- * instant first paint and as a read-only fallback when the API is unreachable.
+ * The database is the single source of truth: the store starts empty and is filled from
+ * `GET /api/catalog`. `startCatalogSync()` keeps every open device current — the API pushes a
+ * Server-Sent Event whenever an admin edit is committed, and the store also revalidates on focus
+ * and on a slow safety poll. The bundled `productsData` is only used if the API is unreachable.
  */
 
-export const DEFAULT_CATEGORIES = [
-  'Birthday Cakes',
-  'Wedding Cakes',
-  'Custom Cakes',
-  'Pastries',
-  'Cupcakes',
-  'Cookies',
-  'Biscuits',
-  'Desserts',
-  'Other Bakery Specials',
-];
+export const DEFAULT_CATEGORIES = ['Cool Cakes', 'Normal Cakes'];
 
 export interface CatalogState {
   products: ProductItem[];
   categories: string[];
-  /** Where the current data came from — useful for an offline banner. */
+  /** Where the current data came from — `bundled` means the API was unreachable. */
   source: 'bundled' | 'api';
   loaded: boolean;
 }
@@ -34,9 +26,9 @@ export type CatalogResult = { ok: true } | { ok: false; error: string };
 const listeners = new Set<() => void>();
 
 let state: CatalogState = {
-  products: productsData.map((product) => ({ ...product })),
-  categories: [...DEFAULT_CATEGORIES],
-  source: 'bundled',
+  products: [],
+  categories: [],
+  source: 'api',
   loaded: false,
 };
 
@@ -45,8 +37,22 @@ function commit(next: CatalogState): void {
   listeners.forEach((listener) => listener());
 }
 
-function fromApi(data: { products: ProductItem[]; categories: string[] }): CatalogState {
-  return { products: data.products, categories: data.categories, source: 'api', loaded: true };
+function fromApi(data: CatalogResponse): CatalogState {
+  return {
+    products: data.products,
+    categories: data.categories,
+    source: 'api',
+    loaded: true,
+  };
+}
+
+function bundledFallback(): CatalogState {
+  return {
+    products: productsData.map((product) => ({ ...product })),
+    categories: [...DEFAULT_CATEGORIES],
+    source: 'bundled',
+    loaded: true,
+  };
 }
 
 function messageOf(error: unknown): string {
@@ -64,13 +70,77 @@ export function getCatalog(): CatalogState {
   return state;
 }
 
-/** Pulls the latest catalogue from the API (keeps bundled data if the API is down). */
+/** Refreshes from the API (falls back to the bundled list only while nothing is loaded yet). */
 export async function loadCatalog(): Promise<void> {
   try {
     commit(fromApi(await api.getCatalog()));
   } catch {
-    commit({ ...state, loaded: true });
+    // Keep whatever we already show; only a cold start needs the offline fallback.
+    commit(state.loaded ? { ...state, source: state.source } : bundledFallback());
   }
+}
+
+// --------------------------------------------------------------------------- //
+// Live sync: SSE + focus revalidation + safety poll
+// --------------------------------------------------------------------------- //
+let syncStarted = false;
+let eventSource: EventSource | null = null;
+let refreshInFlight: Promise<void> | null = null;
+let refreshQueued = false;
+
+/** Coalesces bursts of events into a single catalogue fetch. */
+function scheduleRefresh(): void {
+  if (refreshInFlight) {
+    refreshQueued = true;
+    return;
+  }
+
+  refreshInFlight = loadCatalog().finally(() => {
+    refreshInFlight = null;
+    if (refreshQueued) {
+      refreshQueued = false;
+      scheduleRefresh();
+    }
+  });
+}
+
+/**
+ * Starts live catalogue syncing and returns a cleanup function.
+ *
+ * - `GET /api/catalog/stream` (SSE) pushes an event on every committed admin edit, so all open
+ *   storefront/admin tabs update within ~1s.
+ * - Focus / tab-visible revalidates (covers phones waking up, or blocked SSE).
+ * - A 20s poll is a last-resort safety net behind a proxy that strips event streams.
+ */
+export function startCatalogSync(): () => void {
+  if (syncStarted || typeof window === 'undefined') return () => {};
+  syncStarted = true;
+
+  void loadCatalog();
+
+  if ('EventSource' in window) {
+    eventSource = new EventSource(catalogStreamUrl());
+    eventSource.addEventListener('catalogue', () => scheduleRefresh());
+    // Errors need no handling: EventSource retries on its own and the poll covers the gap.
+  }
+
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') scheduleRefresh();
+  };
+  const onFocus = () => scheduleRefresh();
+
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('focus', onFocus);
+  const pollId = window.setInterval(() => scheduleRefresh(), 20_000);
+
+  return () => {
+    syncStarted = false;
+    eventSource?.close();
+    eventSource = null;
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('focus', onFocus);
+    window.clearInterval(pollId);
+  };
 }
 
 export async function saveProduct(input: ProductInput, id?: string): Promise<CatalogResult> {
@@ -105,6 +175,15 @@ export async function deleteProduct(id: string): Promise<CatalogResult> {
   return { ok: true };
 }
 
+export async function deleteAllProducts(): Promise<CatalogResult> {
+  try {
+    commit(fromApi(await api.deleteAllProducts()));
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: messageOf(error) };
+  }
+}
+
 export async function addCategory(name: string): Promise<CatalogResult> {
   const clean = name.trim();
   if (!clean) return { ok: false, error: 'Category name is required.' };
@@ -114,7 +193,10 @@ export async function addCategory(name: string): Promise<CatalogResult> {
   } catch (error) {
     return { ok: false, error: messageOf(error) };
   }
-  commit({ ...state, categories: [...state.categories, clean] });
+  commit({
+    ...state,
+    categories: [...state.categories, clean],
+  });
   return { ok: true };
 }
 
@@ -170,9 +252,12 @@ export function catalogToJson(): string {
 }
 
 export async function importCatalog(json: string): Promise<CatalogResult> {
-  let parsed: { products?: ProductItem[]; categories?: string[] };
+  let parsed: {
+    products?: ProductItem[];
+    categories?: string[];
+  };
   try {
-    parsed = JSON.parse(json) as { products?: ProductItem[]; categories?: string[] };
+    parsed = JSON.parse(json) as typeof parsed;
   } catch {
     return { ok: false, error: 'That file is not valid JSON.' };
   }

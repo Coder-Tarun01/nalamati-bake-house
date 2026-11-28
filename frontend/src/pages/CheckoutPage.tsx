@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
-import { AlertCircle, ArrowLeft, CheckCircle2, Crosshair, MapPin, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertCircle, ArrowLeft, CheckCircle2, MapPin, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
 import { WhatsAppIcon } from '../components/WhatsAppIcon';
+import { ServiceAreaPicker } from '../components/ServiceAreaPicker';
 import { Breadcrumb } from '../components/Breadcrumb';
 import { useBakery } from '../context/BakeryContext';
 import { Link } from '../router/Router';
 import type { CheckoutDetails } from '../types/bakery';
 import { buildWhatsAppUrl } from '../config/bakeryConfig';
-import { api, type Serviceability } from '../admin/api';
+import { ApiRequestError, api, type ServiceArea } from '../admin/api';
+import { lineTotal } from '../utils/pricing';
 
 const inputClass = (hasError?: string) =>
   `w-full bg-[#FFF8EF]/50 border rounded-xl px-4 py-3 text-base sm:text-sm text-[#3B2118] placeholder:text-[#3B2118]/40 focus:outline-none focus:ring-2 transition-all ${
@@ -44,22 +46,49 @@ export const CheckoutPage = () => {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
-    houseNumber: '',
-    city: '',
-    state: '',
-    pincode: '',
-    landmark: '',
     mobile: '',
+    addressLine: '',
+    serviceAreaId: '',
   });
   const [agreed, setAgreed] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [areaQuery, setAreaQuery] = useState('');
-  const [checking, setChecking] = useState(false);
-  const [availability, setAvailability] = useState<Serviceability | null>(null);
-  const [availabilityError, setAvailabilityError] = useState('');
+  const [areas, setAreas] = useState<ServiceArea[]>([]);
+  const [areasLoading, setAreasLoading] = useState(true);
+  const [areasError, setAreasError] = useState('');
+  const [checkingArea, setCheckingArea] = useState(false);
+  const [blockedMessage, setBlockedMessage] = useState('');
+
+  // The picker is fed by the admin-managed service-area list (active rows only).
+  useEffect(() => {
+    let active = true;
+
+    api
+      .listServiceAreas()
+      .then((list) => {
+        if (!active) return;
+        setAreas(list);
+        setAreasError('');
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAreas([]);
+        setAreasError(
+          err instanceof Error ? err.message : 'Could not load the service areas.'
+        );
+      })
+      .finally(() => {
+        if (active) setAreasLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedArea = areas.find((area) => String(area.id) === formData.serviceAreaId) ?? null;
 
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const subtotal = cart.reduce((sum, item) => sum + lineTotal(item), 0);
 
   const updateField = (field: keyof typeof formData, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -79,12 +108,14 @@ export const CheckoutPage = () => {
     if (formData.email.trim() && !/^\S+@\S+\.\S+$/.test(formData.email.trim())) {
       errs.email = 'Please enter a valid email address.';
     }
-    if (!formData.city.trim()) errs.city = 'Please enter your city.';
-    if (!formData.state.trim()) errs.state = 'Please enter your state.';
-    if (!formData.pincode.trim()) {
-      errs.pincode = 'Please enter your pincode.';
-    } else if (!/^\d{4,8}$/.test(formData.pincode.trim())) {
-      errs.pincode = 'Pincode must be 4 to 8 digits.';
+    if (areas.length === 0) {
+      errs.serviceAreaId = 'No service areas are open right now.';
+    } else if (!formData.serviceAreaId) {
+      errs.serviceAreaId = 'Please select your locality from the list.';
+    }
+
+    if (!formData.addressLine.trim()) {
+      errs.addressLine = 'Please enter your door number, street and landmark.';
     }
 
     const mobileDigits = formData.mobile.replace(/[^0-9]/g, '');
@@ -99,84 +130,10 @@ export const CheckoutPage = () => {
     return errs;
   };
 
-  const addressSummary = [
-    formData.houseNumber,
-    formData.landmark,
-    formData.city,
-    formData.pincode,
-    formData.state,
-  ]
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .join(', ');
+  // Delivery is gated by the locality dropdown above — the API re-checks it on submit.
 
-  const runAvailabilityCheck = async (latitude: number, longitude: number) => {
-    setChecking(true);
-    setAvailabilityError('');
-    try {
-      setAvailability(await api.checkServiceability(latitude, longitude));
-    } catch (err) {
-      setAvailability(null);
-      setAvailabilityError(
-        err instanceof Error ? err.message : 'We could not check this address right now. Please try again.'
-      );
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  const handleCheckAddress = async (event?: React.FormEvent) => {
-    event?.preventDefault();
-
-    const query = (areaQuery.trim() || addressSummary).trim();
-    if (query.length < 3) {
-      setAvailability(null);
-      setAvailabilityError('Type your area, city or pincode first.');
-      return;
-    }
-
-    setChecking(true);
-    setAvailability(null);
-    setAvailabilityError('');
-
-    try {
-      const places = await api.geocode(query);
-      if (places.length === 0) {
-        setChecking(false);
-        setAvailabilityError(
-          `We could not find "${query}". Try the area and city together, for example "Kakinada 533016".`
-        );
-        return;
-      }
-      await runAvailabilityCheck(places[0].latitude, places[0].longitude);
-    } catch (err) {
-      setChecking(false);
-      setAvailabilityError(
-        err instanceof Error ? err.message : 'Address lookup failed. Please check your connection and try again.'
-      );
-    }
-  };
-
-  const handleUseMyLocation = () => {
-    if (!navigator.geolocation) {
-      setAvailabilityError('This browser cannot share your location. Please type your address instead.');
-      return;
-    }
-
-    setChecking(true);
-    setAvailabilityError('');
-    navigator.geolocation.getCurrentPosition(
-      (position) => void runAvailabilityCheck(position.coords.latitude, position.coords.longitude),
-      () => {
-        setChecking(false);
-        setAvailabilityError('Location permission was blocked. Please type your address instead.');
-      },
-      { timeout: 10000 }
-    );
-  };
-
-  const handlePlaceOrder = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handlePlaceOrder = async (event: React.FormEvent) => {
+    event.preventDefault();
 
     if (cart.length === 0) {
       showToast('Your order bag is empty. Add a few treats first.');
@@ -190,21 +147,36 @@ export const CheckoutPage = () => {
       return;
     }
     setErrors({});
+    setBlockedMessage('');
 
-    if (availability && !availability.serviceable) {
-      showToast('This address is outside our delivery area. Message us on WhatsApp and we will try to help.');
+    if (!selectedArea) return;
+
+    // Strict gate applied when the order is placed: the API re-resolves the chosen service
+    // area. Unknown ids answer 404 and inactive areas answer 409 — both with
+    // "Service not available at this area" — so no order can be opened for a locality that was
+    // removed or switched off while this page was open.
+    setCheckingArea(true);
+    try {
+      await api.validateServiceArea(selectedArea.id);
+    } catch (err) {
+      const message =
+        err instanceof ApiRequestError && err.message
+          ? err.message
+          : 'We could not confirm delivery to this locality. Please check your connection and try again.';
+      setBlockedMessage(message);
+      showToast(message);
       return;
+    } finally {
+      setCheckingArea(false);
     }
 
     const details: CheckoutDetails = {
       customerName: formData.name.trim(),
       email: formData.email.trim(),
-      houseNumber: formData.houseNumber.trim(),
-      city: formData.city.trim(),
-      state: formData.state.trim(),
-      pincode: formData.pincode.trim(),
-      landmark: formData.landmark.trim(),
       mobile: formData.mobile.trim(),
+      addressLine: formData.addressLine.trim(),
+      locality: selectedArea.locality,
+      pincode: selectedArea.pincode,
     };
 
     checkoutWhatsApp(details);
@@ -279,82 +251,6 @@ export const CheckoutPage = () => {
                     />
                   </CheckoutField>
 
-                  <CheckoutField label="Email (Optional)" htmlFor="checkout-email" error={errors.email}>
-                    <input
-                      id="checkout-email"
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => updateField('email', e.target.value)}
-                      placeholder="Enter your email"
-                      autoComplete="email"
-                      aria-invalid={Boolean(errors.email)}
-                      className={inputClass(errors.email)}
-                    />
-                  </CheckoutField>
-
-                  <CheckoutField label="H.No" htmlFor="checkout-house" error={errors.houseNumber}>
-                    <input
-                      id="checkout-house"
-                      type="text"
-                      value={formData.houseNumber}
-                      onChange={(e) => updateField('houseNumber', e.target.value)}
-                      placeholder="Enter house number"
-                      autoComplete="address-line1"
-                      className={inputClass(errors.houseNumber)}
-                    />
-                  </CheckoutField>
-
-                  <CheckoutField label="City *" htmlFor="checkout-city" error={errors.city}>
-                    <input
-                      id="checkout-city"
-                      type="text"
-                      value={formData.city}
-                      onChange={(e) => updateField('city', e.target.value)}
-                      placeholder="Enter city"
-                      autoComplete="address-level2"
-                      aria-invalid={Boolean(errors.city)}
-                      className={inputClass(errors.city)}
-                    />
-                  </CheckoutField>
-
-                  <CheckoutField label="State *" htmlFor="checkout-state" error={errors.state}>
-                    <input
-                      id="checkout-state"
-                      type="text"
-                      value={formData.state}
-                      onChange={(e) => updateField('state', e.target.value)}
-                      placeholder="Enter state"
-                      autoComplete="address-level1"
-                      aria-invalid={Boolean(errors.state)}
-                      className={inputClass(errors.state)}
-                    />
-                  </CheckoutField>
-
-                  <CheckoutField label="Pincode *" htmlFor="checkout-pincode" error={errors.pincode}>
-                    <input
-                      id="checkout-pincode"
-                      type="text"
-                      inputMode="numeric"
-                      value={formData.pincode}
-                      onChange={(e) => updateField('pincode', e.target.value)}
-                      placeholder="Enter pincode"
-                      autoComplete="postal-code"
-                      aria-invalid={Boolean(errors.pincode)}
-                      className={inputClass(errors.pincode)}
-                    />
-                  </CheckoutField>
-
-                  <CheckoutField label="Landmark" htmlFor="checkout-landmark" error={errors.landmark}>
-                    <input
-                      id="checkout-landmark"
-                      type="text"
-                      value={formData.landmark}
-                      onChange={(e) => updateField('landmark', e.target.value)}
-                      placeholder="Enter landmark"
-                      className={inputClass(errors.landmark)}
-                    />
-                  </CheckoutField>
-
                   <CheckoutField label="Mob Number *" htmlFor="checkout-mobile" error={errors.mobile}>
                     <input
                       id="checkout-mobile"
@@ -367,94 +263,140 @@ export const CheckoutPage = () => {
                       className={inputClass(errors.mobile)}
                     />
                   </CheckoutField>
-                </div>
 
-                <div className="mt-6 rounded-2xl border border-[#C89555]/40 bg-[#C89555]/10 p-4 sm:p-5">
-                  <h3 className="flex items-center gap-2 font-serif-heading text-base sm:text-lg font-bold text-[#3B2118]">
-                    <MapPin className="w-4 h-4 text-[#C89555] shrink-0" />
-                    Is your address in our delivery area?
-                  </h3>
-                  <p className="mt-1 text-[11px] sm:text-xs text-[#3B2118]/70 leading-relaxed">
-                    We deliver around Kakinada. Check your area here before placing the order — it takes a second.
-                  </p>
-
-                  <div className="mt-3 flex flex-col sm:flex-row gap-2">
-                    <input
-                      id="checkout-area"
-                      type="text"
-                      value={areaQuery}
-                      onChange={(event) => setAreaQuery(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault();
-                          void handleCheckAddress();
-                        }
-                      }}
-                      placeholder={addressSummary ? `e.g. ${addressSummary}` : 'e.g. Kakinada 533016'}
-                      aria-label="Delivery area to check"
-                      className={inputClass()}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleCheckAddress()}
-                      disabled={checking}
-                      className="shrink-0 inline-flex items-center justify-center gap-2 bg-[#3B2118] hover:bg-[#543125] disabled:opacity-60 text-white px-5 py-3 rounded-xl font-bold text-xs transition-colors"
-                    >
-                      {checking ? 'Checking...' : 'Check availability'}
-                    </button>
+                  <div className="sm:col-span-2">
+                    <CheckoutField label="Email (Optional)" htmlFor="checkout-email" error={errors.email}>
+                      <input
+                        id="checkout-email"
+                        type="email"
+                        value={formData.email}
+                        onChange={(e) => updateField('email', e.target.value)}
+                        placeholder="Enter your email"
+                        autoComplete="email"
+                        aria-invalid={Boolean(errors.email)}
+                        className={inputClass(errors.email)}
+                      />
+                    </CheckoutField>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleUseMyLocation}
-                    disabled={checking}
-                    className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-bold text-[#751F2B] hover:underline disabled:opacity-60"
-                  >
-                    <Crosshair className="w-3.5 h-3.5" />
-                    Use my current location
-                  </button>
-
-                  {availability && (
-                    <div
-                      className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2.5 ${
-                        availability.serviceable
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                          : 'bg-red-50 border-red-200 text-red-700'
-                      }`}
+                  <div className="sm:col-span-2">
+                    <CheckoutField
+                      label="Door no. / Street / Landmark *"
+                      htmlFor="checkout-address"
+                      error={errors.addressLine}
                     >
-                      {availability.serviceable ? (
-                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                      ) : (
-                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <textarea
+                        id="checkout-address"
+                        rows={2}
+                        value={formData.addressLine}
+                        onChange={(e) => updateField('addressLine', e.target.value)}
+                        placeholder="e.g. 12-4-6, Main Road, opposite SBI ATM"
+                        autoComplete="street-address"
+                        aria-invalid={Boolean(errors.addressLine)}
+                        className={`${inputClass(errors.addressLine)} resize-none`}
+                      />
+                    </CheckoutField>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <div className="mb-2 flex items-start gap-2 rounded-xl border border-[#C89555]/40 bg-[#C89555]/10 px-3.5 py-2.5">
+                      <Truck className="w-4 h-4 text-[#C89555] shrink-0 mt-0.5" aria-hidden="true" />
+                      <p className="text-[11px] sm:text-xs text-[#3B2118]/80 leading-relaxed">
+                        Delivery is currently available only in{' '}
+                        <strong className="font-bold text-[#3B2118]">
+                          Kakinada and surrounding areas
+                        </strong>
+                        . Delivery charges vary based on place and distance and will be confirmed on
+                        WhatsApp.
+                      </p>
+                    </div>
+                    <CheckoutField
+                      label="Delivery locality *"
+                      htmlFor="checkout-service-area"
+                      error={errors.serviceAreaId}
+                    >
+                      <ServiceAreaPicker
+                        areas={areas}
+                        value={formData.serviceAreaId}
+                        onChange={(serviceAreaId) => {
+                          updateField('serviceAreaId', serviceAreaId);
+                          setBlockedMessage('');
+                        }}
+                        disabled={areasLoading || areas.length === 0}
+                        hasError={Boolean(errors.serviceAreaId)}
+                        inputId="checkout-service-area"
+                        placeholder={
+                          areasLoading
+                            ? 'Loading localities…'
+                            : areas.length === 0
+                              ? 'No service areas available right now'
+                              : 'Search your locality or pincode'
+                        }
+                      />
+                      {areas.length > 0 && (
+                        <p className="text-[11px] text-[#3B2118]/50 mt-1.5">
+                          {areas.length} service areas available · type a locality or pincode to
+                          filter the list
+                        </p>
                       )}
+                    </CheckoutField>
+                  </div>
+                </div>
+
+<div className="mt-6 rounded-2xl border border-[#C89555]/40 bg-[#C89555]/10 p-4 sm:p-5">
+                  <h3 className="flex items-center gap-2 font-serif-heading text-base sm:text-lg font-bold text-[#3B2118]">
+                    <MapPin className="w-4 h-4 text-[#C89555] shrink-0" />
+                    Delivery area
+                  </h3>
+
+                  {selectedArea ? (
+                    <div className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-emerald-800">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                       <div className="text-[11px] sm:text-xs leading-relaxed">
                         <p className="font-bold">
-                          {availability.serviceable
-                            ? 'Yes, we deliver to this address!'
-                            : 'Sorry, this address is outside our delivery area.'}
+                          We deliver to {selectedArea.locality} ({selectedArea.pincode})
                         </p>
-                        <p>{availability.message}</p>
-                        {!availability.serviceable && (
-                          <a
-                            href={buildWhatsAppUrl(
-                              config.whatsappNumberRaw,
-                              `Hello ${config.brandName}, my delivery address (${areaQuery.trim() || addressSummary}) is outside your delivery area. Can you still deliver to me?`
-                            )}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-1.5 inline-flex items-center gap-1 font-bold underline hover:no-underline"
-                          >
-                            <WhatsAppIcon className="w-3.5 h-3.5" />
-                            Chat with us on WhatsApp
-                          </a>
-                        )}
+                        <p>Your order is sent to us on WhatsApp for confirmation.</p>
                       </div>
                     </div>
+                  ) : areasLoading ? (
+                    <p className="mt-1 text-[11px] sm:text-xs text-[#3B2118]/70 leading-relaxed">
+                      Loading the service areas we deliver to…
+                    </p>
+                  ) : areas.length === 0 ? (
+                    <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-red-700">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="text-[11px] sm:text-xs leading-relaxed">
+                        <p className="font-bold">Service not available at this area</p>
+                        <p>
+                          {areasError ||
+                            'We are not accepting delivery orders in any service area right now.'}
+                        </p>
+                        <a
+                          href={buildWhatsAppUrl(
+                            config.whatsappNumberRaw,
+                            `Hello ${config.brandName}, is delivery available in my area?`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1.5 inline-flex items-center gap-1 font-bold underline hover:no-underline"
+                        >
+                          <WhatsAppIcon className="w-3.5 h-3.5" />
+                          Chat with us on WhatsApp
+                        </a>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-[11px] sm:text-xs text-[#3B2118]/70 leading-relaxed">
+                      Choose your locality above — we only accept orders for the service areas on this
+                      list. If your area is missing, message us on WhatsApp and we will check whether
+                      we can deliver.
+                    </p>
                   )}
 
-                  {availabilityError !== '' && (
-                    <p className="mt-3 text-[11px] sm:text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
-                      {availabilityError}
+                  {blockedMessage !== '' && (
+                    <p className="mt-3 text-[11px] sm:text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 leading-relaxed">
+                      {blockedMessage}
                     </p>
                   )}
                 </div>
@@ -498,17 +440,17 @@ export const CheckoutPage = () => {
 
                   <button
                     type="submit"
-                    disabled={availability !== null && !availability.serviceable}
+                    disabled={areasLoading || areas.length === 0 || checkingArea}
                     className="mt-5 w-full bg-[#25D366] hover:bg-[#1EBE5D] text-white py-4 px-6 rounded-full font-bold text-sm sm:text-base shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 min-h-[52px] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#25D366] disabled:hover:shadow-md"
                   >
                     <WhatsAppIcon className="w-5 h-5" />
-                    <span>Place Order</span>
+                    <span>{checkingArea ? 'Checking availability…' : 'Place Order'}</span>
                   </button>
 
-                  {availability !== null && !availability.serviceable && (
+                  {!areasLoading && areas.length === 0 && (
                     <p className="text-[11px] text-red-600 font-semibold text-center mt-2.5 leading-relaxed">
-                      Ordering is paused for this address — message us on WhatsApp above and we will try to arrange a
-                      delivery.
+                      Ordering is paused until a service area is active — message us on WhatsApp
+                      and we will help you personally.
                     </p>
                   )}
 
@@ -550,14 +492,14 @@ export const CheckoutPage = () => {
                           <p className="text-xs font-bold text-[#3B2118] truncate">{item.product.name}</p>
                           <p className="text-[10px] text-[#3B2118]/60 truncate">
                             {item.quantity} × {config.currencySymbol}
-                            {item.product.price.toLocaleString('en-IN')}
+                            {(item.unitPrice ?? item.product.price).toLocaleString('en-IN')}
                             {item.selectedSize ? ` · ${item.selectedSize}` : ''}
                             {item.isEggless ? ' · Eggless' : ''}
                           </p>
                         </div>
                         <span className="text-xs font-bold text-[#3B2118] whitespace-nowrap">
                           {config.currencySymbol}
-                          {(item.product.price * item.quantity).toLocaleString('en-IN')}
+                          {lineTotal(item).toLocaleString('en-IN')}
                         </span>
                       </li>
                     ))}
@@ -595,6 +537,11 @@ export const CheckoutPage = () => {
                     </span>
                   </div>
 
+                  <p className="mt-1.5 text-[11px] font-semibold text-[#751F2B] leading-relaxed">
+                    Delivery charges vary based on place and distance and will be confirmed on
+                    WhatsApp.
+                  </p>
+
                   <ul className="mt-5 pt-4 border-t border-[#EADCCB]/70 space-y-2 text-[11px] text-[#3B2118]/70">
                     <li className="flex items-start gap-2">
                       <ShieldCheck className="w-3.5 h-3.5 text-[#C89555] shrink-0 mt-0.5" />
@@ -602,7 +549,7 @@ export const CheckoutPage = () => {
                     </li>
                     <li className="flex items-start gap-2">
                       <Truck className="w-3.5 h-3.5 text-[#C89555] shrink-0 mt-0.5" />
-                      <span>Delivery slots and charges depend on your pincode and are confirmed on WhatsApp.</span>
+                      <span>Delivery slots and charges depend on your locality and are confirmed on WhatsApp.</span>
                     </li>
                     <li className="flex items-start gap-2">
                       <WhatsAppIcon className="w-3.5 h-3.5 text-[#C89555] shrink-0 mt-0.5" />

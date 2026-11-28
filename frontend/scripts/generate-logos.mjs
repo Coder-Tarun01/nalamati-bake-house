@@ -8,7 +8,9 @@ import { deflateSync, inflateSync } from 'node:zlib';
  *   node frontend/scripts/generate-logos.mjs
  *
  * Replace `frontend/src/assets/brand/logo-master-1254.png` with a new export and re-run this
- * script whenever the artwork changes. Output: frontend/public/logo-{512,192,32}.png + logo.png
+ * script whenever the artwork changes. The script trims the flat surround to the emblem's
+ * bounding box and bakes in a circular alpha mask (transparent corners), then writes:
+ *   frontend/public/logo-{512,192,32}.png + logo.png
  */
 const SOURCE = 'frontend/src/assets/brand/logo-master-1254.png';
 
@@ -111,6 +113,73 @@ function resize(src, sw, sh, dw) {
   return { w: dw, h: dh, rgba: dst };
 }
 
+/**
+ * Trims the flat surround to the emblem's bounding box, keeping the mark centred and the
+ * gold ring tangent to the square's edges (so a circular mask crops exactly at the ring).
+ */
+function trimToEmblem({ w, h, rgba }, threshold = 24) {
+  let minX = w;
+  let minY = h;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      // Alpha-aware: alpha 0 background counts as empty, otherwise use the brightest channel.
+      const luma = rgba[i + 3] === 0 ? 0 : Math.max(rgba[i], rgba[i + 1], rgba[i + 2]);
+      if (luma > threshold) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxX < 0) throw new Error('master logo looks blank — nothing brighter than the surround');
+
+  const side = Math.max(maxX - minX + 1, maxY - minY + 1);
+  const x0 = Math.round(minX + (maxX - minX + 1) / 2 - side / 2);
+  const y0 = Math.round(minY + (maxY - minY + 1) / 2 - side / 2);
+
+  const out = Buffer.alloc(side * side * 4);
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      const sx = Math.min(w - 1, Math.max(0, x0 + x));
+      const sy = Math.min(h - 1, Math.max(0, y0 + y));
+      const si = (sy * w + sx) * 4;
+      const oi = (y * side + x) * 4;
+      out[oi] = rgba[si];
+      out[oi + 1] = rgba[si + 1];
+      out[oi + 2] = rgba[si + 2];
+      out[oi + 3] = rgba[si + 3];
+    }
+  }
+
+  return { w: side, h: side, rgba: out };
+}
+
+/** Fades the square's corners to transparent so every export is a clean disc. */
+function maskToCircle({ w, h, rgba }) {
+  const cx = w / 2;
+  const cy = h / 2;
+  const radius = Math.min(w, h) / 2 - 0.5;
+  const out = Buffer.from(rgba);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x + 0.5 - cx;
+      const dy = y + 0.5 - cy;
+      const coverage = Math.min(1, Math.max(0, radius + 0.5 - Math.sqrt(dx * dx + dy * dy)));
+      const i = (y * w + x) * 4;
+      out[i + 3] = Math.round(rgba[i + 3] * coverage);
+    }
+  }
+
+  return { w, h, rgba: out };
+}
+
 const CRC_TABLE = (() => {
   const table = new Int32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -161,11 +230,13 @@ function encodePng({ w, h, rgba }) {
   ]);
 }
 
-const source = decode(SOURCE);
-console.log(`source: ${source.w}x${source.h}`);
+const master = decode(SOURCE);
+const emblem = trimToEmblem(master);
+const disc = maskToCircle(emblem);
+console.log(`master: ${master.w}x${master.h} → emblem ${emblem.w}x${emblem.h} (disc-masked)`);
 
 for (const size of [512, 192, 32]) {
-  const scaled = resize(source.rgba, source.w, source.h, size);
+  const scaled = resize(disc.rgba, disc.w, disc.h, size);
   const png = encodePng(scaled);
   const target = `frontend/public/logo-${size}.png`;
   writeFileSync(target, png);

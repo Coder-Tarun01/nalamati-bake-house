@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Download, Pencil, Plus, RotateCcw, Search, Trash2, Upload } from 'lucide-react';
 import type { ProductItem } from '../types/bakery';
-import { catalogToJson, deleteProduct, importCatalog, resetCatalog } from './catalogStore';
+import { catalogToJson, deleteAllProducts, deleteProduct, importCatalog, resetCatalog } from './catalogStore';
 import { useCatalog } from './useCatalog';
 import { AdminProductForm } from './AdminProductForm';
 import { useDialog } from '../components/dialogs/useDialog';
@@ -81,6 +81,22 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({ currency
     onToast(result.ok ? 'Catalogue reset to defaults.' : result.error);
   };
 
+  const handleDeleteAll = async () => {
+    const count = products.length;
+    if (count === 0) return;
+
+    const shouldDelete = await confirm({
+      title: `Delete all ${count} product${count === 1 ? '' : 's'}?`,
+      message:
+        'The whole catalogue will be emptied, including any products hidden by your search. Categories and delivery areas are kept. This cannot be undone.',
+      confirmLabel: 'Delete all',
+      tone: 'danger',
+    });
+    if (!shouldDelete) return;
+    const result = await deleteAllProducts();
+    onToast(result.ok ? 'All products deleted.' : result.error);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -132,6 +148,14 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({ currency
             className="inline-flex items-center gap-1.5 bg-white border border-[#EADCCB] hover:border-red-300 hover:text-red-600 text-[#3B2118] px-3.5 py-2.5 rounded-full text-xs font-bold transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" /> Reset
+          </button>
+          <button
+            type="button"
+            onClick={handleDeleteAll}
+            disabled={products.length === 0}
+            className="inline-flex items-center gap-1.5 bg-white border border-[#EADCCB] hover:border-red-300 hover:text-red-600 text-[#3B2118] px-3.5 py-2.5 rounded-full text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Trash2 className="w-3.5 h-3.5" /> Delete all
           </button>
           <input
             ref={fileInputRef}

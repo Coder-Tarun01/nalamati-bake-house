@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Clock,
   Mail,
+  MapPin,
   Phone,
   RotateCcw,
   ShieldCheck,
@@ -35,6 +36,11 @@ const SECTIONS = [
     icon: Truck,
     title: 'Shipping & Delivery',
     body: 'Estimated doorstep delivery windows vary based on the destination and delivery partner services. We hold no responsibility for transit delays caused by third-party courier agencies or unforeseen circumstances. Delivery charges may vary depending on your location. Please contact us directly for delivery details and applicable charges.',
+  },
+  {
+    icon: MapPin,
+    title: 'Service Area & Delivery Coverage',
+    body: 'We bake and deliver exclusively in Kakinada and surrounding areas. Orders are accepted only for the localities listed at checkout, and an address outside this service area cannot be delivered. Delivery charges vary based on place and distance and are confirmed on WhatsApp before baking begins.',
   },
   {
     icon: RotateCcw,
@@ -117,6 +123,16 @@ export const TermsPage = () => {
             <p className="mt-3 text-sm sm:text-base text-[#3B2118]/80 leading-relaxed">
               Please read these terms carefully before placing an order or using this website. By browsing our menu
               or buying our products, you agree to the terms outlined below.
+            </p>
+          </div>
+
+          {/* Service area notice — matches the site-wide announcement bar */}
+          <div className="mb-6 flex items-start gap-2.5 rounded-2xl border border-[#C89555]/40 bg-[#C89555]/10 px-4 py-3">
+            <span aria-hidden="true" className="text-base leading-none mt-0.5">
+              🎂
+            </span>
+            <p className="text-xs sm:text-sm font-semibold text-[#3B2118] leading-relaxed">
+              Freshly baked &amp; delivered exclusively in Kakinada and surrounding areas.
             </p>
           </div>
 

@@ -1,11 +1,21 @@
-import React, { useState } from 'react';
-import { Save, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Image as ImageIcon, Save, Trash2, Upload, X } from 'lucide-react';
 import type { ProductItem } from '../types/bakery';
-import type { ProductInput } from './api';
+import { api, type ProductInput } from './api';
 import { saveProduct } from './catalogStore';
+import { isChocolateFlavour } from '../utils/pricing';
 
 const FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1578985545062-69928b1d9587?q=80&w=900&auto=format&fit=crop';
+
+/** Mirrors the API limits in `backend/app/config.py` / `routers/uploads.py`. */
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+const formatFileSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 const inputClass =
   'w-full bg-[#FFF8EF]/50 border border-[#EADCCB] rounded-xl px-3.5 py-2.5 text-sm text-[#3B2118] focus:outline-none focus:border-[#C89555] focus:ring-2 focus:ring-[#C89555]/20';
@@ -30,30 +40,81 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
     name: product?.name ?? '',
     category: product?.category ?? categories[0] ?? '',
     price: product ? String(product.price) : '',
-    unit: product?.unit ?? '',
+    priceFull: product?.priceFull != null ? String(product.priceFull) : '',
+    unit: product?.unit ?? '500g / 1kg',
     image: product?.image ?? '',
     description: product?.description ?? '',
-    sizes: (product?.sizes ?? []).join(', '),
     flavors: (product?.flavors ?? []).join(', '),
     preparationTime: product?.preparationTime ?? '',
     isBestSeller: product?.isBestSeller ?? false,
     isEgglessAvailable: product?.isEgglessAvailable ?? false,
+    egglessSurcharge: String(product?.egglessSurcharge ?? 50),
+    egglessSurchargeFull: String(product?.egglessSurchargeFull ?? 100),
     isChefsSpecial: product?.isChefsSpecial ?? false,
   });
   const [error, setError] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Blob URL for a freshly picked file — derived during render, revoked when it changes.
+  const imagePreview = useMemo(
+    () => (imageFile ? URL.createObjectURL(imageFile) : ''),
+    [imageFile]
+  );
+
+  useEffect(() => {
+    if (!imagePreview) return;
+    return () => URL.revokeObjectURL(imagePreview);
+  }, [imagePreview]);
+
+  const hasImage = Boolean(imageFile) || form.image.trim() !== '';
+  const previewSrc = imagePreview || form.image.trim();
 
   const setText = (key: keyof typeof form, value: string) =>
     setForm((prev) => ({ ...prev, [key]: value }));
   const setFlag = (key: keyof typeof form, value: boolean) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
+  // Chocolate cakes can never offer an eggless option (the API rejects it as well).
+  const egglessLocked = isChocolateFlavour(form.name, form.flavors);
+
+  const handleImagePicked = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    // Reset so picking the same file again still fires onChange.
+    event.target.value = '';
+    if (!file) return;
+
+    if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
+      setError('Choose a PNG, JPEG or WebP image.');
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setError('Images must be 5 MB or smaller.');
+      return;
+    }
+
+    setError('');
+    setImageFile(file);
+  };
+
+  const clearImage = () => {
+    setImageFile(null);
+    setText('image', '');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     const price = Number(form.price);
+    const priceFull = form.priceFull.trim() === '' ? undefined : Number(form.priceFull);
     if (!form.name.trim()) return setError('Product name is required.');
     if (!form.category.trim()) return setError('Please choose a category.');
-    if (!Number.isFinite(price) || price <= 0) return setError('Enter a price greater than zero.');
+    if (!Number.isFinite(price) || price <= 0) return setError('Enter a 500g price greater than zero.');
+    if (priceFull !== undefined && (!Number.isFinite(priceFull) || priceFull <= 0)) {
+      return setError('Enter a valid 1kg price (or leave it blank).');
+    }
     if (!form.description.trim()) return setError('Add a short description for the product card.');
 
     const toList = (value: string) =>
@@ -62,25 +123,50 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
         .map((entry) => entry.trim())
         .filter(Boolean);
 
+    const eggless = egglessLocked ? false : form.isEgglessAvailable;
+
     const payload: ProductInput = {
       name: form.name.trim(),
       category: form.category.trim(),
       description: form.description.trim(),
       price,
+      priceFull,
       priceDisplay: `${currencySymbol}${price.toLocaleString('en-IN')}`,
-      unit: form.unit.trim() || undefined,
-      image: form.image.trim() || FALLBACK_IMAGE,
-      sizes: toList(form.sizes),
+      unit: form.unit.trim() || '500g / 1kg',
+      image: '',
+      sizes: ['500g', '1kg'],
       flavors: toList(form.flavors),
+      isEgglessAvailable: eggless,
+      egglessSurcharge: eggless ? Number(form.egglessSurcharge) || 50 : 0,
+      egglessSurchargeFull: eggless ? Number(form.egglessSurchargeFull) || 100 : 0,
       preparationTime: form.preparationTime.trim() || undefined,
       isBestSeller: form.isBestSeller,
-      isEgglessAvailable: form.isEgglessAvailable,
       isChefsSpecial: form.isChefsSpecial,
     };
 
-    const result = await saveProduct(payload, product?.id);
-    if (!result.ok) return setError(result.error);
-    onSaved(product ? 'Product updated successfully.' : 'Product added successfully.');
+    setIsSaving(true);
+    try {
+      // The picked file is uploaded only now, so cancelling the form never leaves orphan files.
+      let image = form.image.trim();
+      if (imageFile) {
+        image = (await api.uploadProductImage(imageFile)).url;
+      }
+
+      const result = await saveProduct({ ...payload, image: image || FALLBACK_IMAGE }, product?.id);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      onSaved(product ? 'Product updated successfully.' : 'Product added successfully.');
+    } catch (uploadError) {
+      setError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : 'Image upload failed. Please try again.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -134,7 +220,7 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
             </div>
 
             <div>
-              <label className={labelClass} htmlFor="admin-price">Price ({currencySymbol}) *</label>
+              <label className={labelClass} htmlFor="admin-price">Price 500g ({currencySymbol}) *</label>
               <input
                 id="admin-price"
                 type="number"
@@ -143,8 +229,29 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
                 className={inputClass}
                 value={form.price}
                 onChange={(event) => setText('price', event.target.value)}
-                placeholder="850"
+                placeholder="300"
               />
+            </div>
+
+            <div>
+              <label className={labelClass} htmlFor="admin-price-full">Price 1kg ({currencySymbol})</label>
+              <input
+                id="admin-price-full"
+                type="number"
+                min="0"
+                step="1"
+                className={inputClass}
+                value={form.priceFull}
+                onChange={(event) => setText('priceFull', event.target.value)}
+                placeholder="600"
+              />
+              <button
+                type="button"
+                onClick={() => setText('priceFull', String((Number(form.price) || 0) * 2))}
+                className="mt-1 text-[11px] font-bold text-[#C89555] hover:underline"
+              >
+                Double the 500g price
+              </button>
             </div>
 
             <div>
@@ -170,21 +277,58 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
             </div>
 
             <div className="sm:col-span-2">
-              <label className={labelClass} htmlFor="admin-image">Image URL</label>
+              <span className={labelClass}>Product image</span>
+              <div className="flex items-start gap-3">
+                <div className="w-20 h-20 rounded-xl overflow-hidden border border-[#EADCCB] bg-[#FFF8EF]/50 flex items-center justify-center shrink-0">
+                  {previewSrc ? (
+                    <img
+                      src={previewSrc}
+                      alt="Product preview"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <ImageIcon className="w-6 h-6 text-[#3B2118]/30" aria-hidden="true" />
+                  )}
+                </div>
+
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 bg-white border border-[#EADCCB] hover:border-[#C89555] text-[#3B2118] px-3.5 py-2 rounded-full text-xs font-bold transition-colors"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      {hasImage ? 'Replace image' : 'Upload image'}
+                    </button>
+                    {hasImage && (
+                      <button
+                        type="button"
+                        onClick={clearImage}
+                        className="inline-flex items-center gap-1.5 bg-white border border-[#EADCCB] hover:border-red-300 hover:text-red-600 text-[#3B2118] px-3.5 py-2 rounded-full text-xs font-bold transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Remove
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#3B2118]/60 leading-relaxed">
+                    {imageFile
+                      ? `${imageFile.name} · ${formatFileSize(imageFile.size)} — uploaded when you save.`
+                      : hasImage
+                        ? 'Stored on this site. Pick a new file to replace it.'
+                        : 'PNG, JPEG or WebP up to 5 MB. Uploaded to the site, no external links.'}
+                  </p>
+                </div>
+              </div>
+
               <input
-                id="admin-image"
-                className={inputClass}
-                value={form.image}
-                onChange={(event) => setText('image', event.target.value)}
-                placeholder="https://images.unsplash.com/..."
+                ref={fileInputRef}
+                type="file"
+                accept={ACCEPTED_IMAGE_TYPES.join(',')}
+                aria-label="Product image"
+                className="hidden"
+                onChange={handleImagePicked}
               />
-              {form.image.trim() !== '' && (
-                <img
-                  src={form.image}
-                  alt="Preview"
-                  className="mt-2 h-24 w-24 rounded-xl object-cover border border-[#EADCCB]"
-                />
-              )}
             </div>
 
             <div className="sm:col-span-2">
@@ -196,17 +340,6 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
                 value={form.description}
                 onChange={(event) => setText('description', event.target.value)}
                 placeholder="Short, appetising description shown on the product card."
-              />
-            </div>
-
-            <div>
-              <label className={labelClass} htmlFor="admin-sizes">Sizes (comma separated)</label>
-              <input
-                id="admin-sizes"
-                className={inputClass}
-                value={form.sizes}
-                onChange={(event) => setText('sizes', event.target.value)}
-                placeholder="500g, 1 kg, 2 kg"
               />
             </div>
 
@@ -225,7 +358,6 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
           <div className="flex flex-wrap gap-4 pt-1">
             {[
               { key: 'isBestSeller', label: 'Best seller' },
-              { key: 'isEgglessAvailable', label: 'Eggless available' },
               { key: 'isChefsSpecial', label: "Chef's special" },
             ].map((flag) => (
               <label key={flag.key} className="flex items-center gap-2 text-xs font-semibold text-[#3B2118]">
@@ -240,6 +372,63 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
             ))}
           </div>
 
+          {/* Eggless option: locked off for chocolate cakes, surcharge per size otherwise. */}
+          <div className="rounded-2xl border border-[#EADCCB] bg-[#FFF8EF]/40 p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold text-[#3B2118]">🌱 Eggless option available</p>
+                <p className="text-[11px] text-[#3B2118]/60 leading-relaxed">
+                  {egglessLocked
+                    ? 'Not available for chocolate cakes — the API rejects eggless for any cake containing chocolate.'
+                    : 'Customers can switch to eggless for the surcharge below. Standard cakes are egg.'}
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={!egglessLocked && form.isEgglessAvailable}
+                disabled={egglessLocked}
+                onChange={(event) => setFlag('isEgglessAvailable', event.target.checked)}
+                className="w-5 h-5 accent-[#1b5e20] disabled:opacity-40 shrink-0 mt-0.5"
+                aria-label="Offer an eggless option"
+              />
+            </div>
+
+            {!egglessLocked && form.isEgglessAvailable && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass} htmlFor="admin-eggless-half">
+                    Eggless surcharge 500g ({currencySymbol})
+                  </label>
+                  <input
+                    id="admin-eggless-half"
+                    type="number"
+                    min="0"
+                    step="10"
+                    className={inputClass}
+                    value={form.egglessSurcharge}
+                    onChange={(event) => setText('egglessSurcharge', event.target.value)}
+                    placeholder="50"
+                  />
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor="admin-eggless-full">
+                    Eggless surcharge 1kg ({currencySymbol})
+                  </label>
+                  <input
+                    id="admin-eggless-full"
+                    type="number"
+                    min="0"
+                    step="10"
+                    className={inputClass}
+                    value={form.egglessSurchargeFull}
+                    onChange={(event) => setText('egglessSurchargeFull', event.target.value)}
+                    placeholder="100"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
           {error !== '' && (
             <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
               {error}
@@ -250,10 +439,17 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
         <div className="flex flex-col sm:flex-row gap-2 px-6 py-4 border-t border-[#EADCCB]">
           <button
             type="submit"
-            className="w-full sm:flex-1 inline-flex items-center justify-center gap-2 bg-[#3B2118] hover:bg-[#543125] text-white py-3 rounded-full font-bold text-sm transition-colors"
+            disabled={isSaving}
+            className="w-full sm:flex-1 inline-flex items-center justify-center gap-2 bg-[#3B2118] hover:bg-[#543125] disabled:opacity-60 text-white py-3 rounded-full font-bold text-sm transition-colors"
           >
             <Save className="w-4 h-4" />
-            {product ? 'Save changes' : 'Add product'}
+            {isSaving
+              ? imageFile
+                ? 'Uploading image…'
+                : 'Saving…'
+              : product
+                ? 'Save changes'
+                : 'Add product'}
           </button>
           <button
             type="button"

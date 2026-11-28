@@ -13,15 +13,15 @@ export const Footer: React.FC = () => {
   const { config } = useBakery();
 
   const menuHighlights = [
-    'Birthday Cakes',
-    'Wedding Cakes',
-    'Custom Celebration Cakes',
-    'Butter Pastries & Croissants',
-    'Gourmet Cupcakes',
-    'NYC Style Chunky Cookies',
-    'Traditional Biscuits',
-    'French Macarons & Desserts',
-    'Artisan Sourdough Breads',
+    'Cool Cakes',
+    'Normal Cakes',
+    'Vennilla · Strawberry · Butter Scotch',
+    'Pine Apple · Black Currant',
+    'Milk Almond · Black Forest',
+    'Red Velvet · Chocolate',
+    'Belgium Chocolate · Choco Almond',
+    'Choco Chips · Chocolate Truffle',
+    '2 kg – 8 kg+ custom cakes on request',
   ];
 
   const scrollToTop = () => {
@@ -151,7 +151,22 @@ export const Footer: React.FC = () => {
             <div className="space-y-2.5 text-xs text-[#FFF8EF]/80">
               <div className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-[#C89555] shrink-0 mt-0.5" />
-                <span>{config.address}, {config.cityStateZip}</span>
+                <a
+                  href={config.googleMapsPlaceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#C89555] transition-colors"
+                >
+                  {config.address}, {config.cityStateZip}
+                </a>
+              </div>
+
+              <div className="flex items-start gap-2">
+                <Truck className="w-4 h-4 text-[#C89555] shrink-0 mt-0.5" />
+                <span>
+                  <span className="font-semibold text-[#C89555]">Service Area:</span> Kakinada &amp;
+                  Surrounding Areas
+                </span>
               </div>
 
               <div className="flex items-center gap-2">

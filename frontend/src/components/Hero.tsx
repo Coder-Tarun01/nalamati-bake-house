@@ -197,7 +197,7 @@ export const Hero: React.FC = () => {
               </p>
               <div className="flex items-center gap-1 mt-1 text-[10px] sm:text-[11px] text-[#EADCCB]">
                 <span className="text-[#C89555]">★★★★★</span>
-                <span>(1,500+ happy events)</span>
+                <span>(Handcrafted for every celebration)</span>
               </div>
             </div>
 

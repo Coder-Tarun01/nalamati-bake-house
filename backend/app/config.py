@@ -15,6 +15,12 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:5173,http://localhost:8080"
 
+    # Uploaded product photos: stored as real files (not in Postgres) in a folder next to the
+    # app code. In Docker this folder is bind-mounted to ./backend/media so files land in the repo.
+    media_root: str = "media"
+    media_url_path: str = "/media"
+    max_upload_mb: int = 5
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @property

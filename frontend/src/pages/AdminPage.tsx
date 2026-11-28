@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Info, LogOut, MapPin, Package, ShieldCheck, Tags } from 'lucide-react';
+import { ArrowLeft, Image as ImageIcon, Info, LogOut, MapPin, MessageSquareQuote, Package, ShieldCheck, Tags } from 'lucide-react';
 import { Link } from '../router/Router';
 import { useBakery } from '../context/BakeryContext';
 import { getAdminUsername, isSignedIn, signIn, signOut, verifySession } from '../admin/adminAuth';
 import { AdminProductsPanel } from '../admin/AdminProductsPanel';
 import { AdminCategoriesPanel } from '../admin/AdminCategoriesPanel';
 import { AdminServiceAreasPanel } from '../admin/AdminServiceAreasPanel';
+import { AdminGalleryPanel } from '../admin/AdminGalleryPanel';
+import { AdminTestimonialsPanel } from '../admin/AdminTestimonialsPanel';
 import { AdminSecurityPanel } from '../admin/AdminSecurityPanel';
 import { PasswordInput } from '../admin/PasswordInput';
 import { BrandLogo } from '../components/BrandLogo';
 
-type AdminTab = 'products' | 'categories' | 'areas' | 'security';
+type AdminTab = 'products' | 'categories' | 'areas' | 'gallery' | 'testimonials' | 'security';
 
 const inputClass =
   'w-full bg-[#FFF8EF]/50 border border-[#EADCCB] rounded-xl px-4 py-3 text-sm text-[#3B2118] focus:outline-none focus:border-[#C89555] focus:ring-2 focus:ring-[#C89555]/20';
@@ -156,7 +158,9 @@ export const AdminPage = () => {
   const tabs: { id: AdminTab; label: string; icon: typeof Package }[] = [
     { id: 'products', label: 'Products', icon: Package },
     { id: 'categories', label: 'Categories', icon: Tags },
-    { id: 'areas', label: 'Delivery areas', icon: MapPin },
+    { id: 'areas', label: 'Service Areas', icon: MapPin },
+    { id: 'gallery', label: 'Gallery', icon: ImageIcon },
+    { id: 'testimonials', label: 'Testimonials', icon: MessageSquareQuote },
     { id: 'security', label: 'Security', icon: ShieldCheck },
   ];
 
@@ -230,6 +234,8 @@ export const AdminPage = () => {
         )}
         {tab === 'categories' && <AdminCategoriesPanel onToast={setToast} />}
         {tab === 'areas' && <AdminServiceAreasPanel onToast={setToast} />}
+        {tab === 'gallery' && <AdminGalleryPanel onToast={setToast} />}
+        {tab === 'testimonials' && <AdminTestimonialsPanel onToast={setToast} />}
         {tab === 'security' && <AdminSecurityPanel onToast={setToast} />}
       </main>
       {toast !== '' && (

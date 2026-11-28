@@ -20,13 +20,16 @@ export const initialBakeryConfig: BakeryConfig = {
   whatsappNumber: '+91 95177 57777',
   whatsappNumberRaw: '919517757777', // For wa.me links (digits only, with country code)
   
-  // Location
+  // Location (pinned from Google Maps — drives the embed, directions, footer link & schema.org)
   address: 'Ravindra Nagar, Turangi',
   cityStateZip: 'Kakinada, Andhra Pradesh 533016',
+  latitude: 16.9341111585224,
+  longitude: 82.22618994474891,
   googleMapsEmbedUrl:
-    'https://www.google.com/maps?q=Ravindra+Nagar%2C+Turangi%2C+Kakinada%2C+Andhra+Pradesh+533016&output=embed',
+    'https://www.google.com/maps/embed?pb=!4v1795887742597!6m8!1m7!1sdbqg63g_OhudHQSinWZfaA!2m2!1d16.9341111585224!2d82.22618994474891!3f155.7859816962059!4f11.425770598714507!5f0.7820865974627469',
   googleMapsDirectionUrl:
-    'https://www.google.com/maps/dir/?api=1&destination=Ravindra+Nagar%2C+Turangi%2C+Kakinada%2C+Andhra+Pradesh+533016',
+    'https://www.google.com/maps/dir/?api=1&destination=16.9341111585224,82.22618994474891',
+  googleMapsPlaceUrl: 'https://maps.app.goo.gl/UqGKSb9EivfS1q5c6',
 
   // Communications
   email: 'nagarajunalamati@gmail.com',
@@ -50,7 +53,7 @@ export const initialBakeryConfig: BakeryConfig = {
   seo: {
     title: "Nalamati's Bake House | Freshly Baked Happiness, Made With Love",
     description:
-      "Order handcrafted birthday cakes, wedding cakes, fresh pastries, and artisanal baked treats from Nalamati's Bake House. Convenient WhatsApp ordering and same-day delivery.",
+      "Order handcrafted birthday cakes, wedding cakes, fresh pastries, and artisanal baked treats from Nalamati's Bake House. Delivered exclusively in Kakinada and surrounding areas with convenient WhatsApp ordering and same-day delivery.",
     keywords:
       "Nalamati's Bake House, bakery Kakinada, Turangi, artisan bakery, custom cakes, birthday cakes, wedding cakes, pastries, cupcakes, sourdough, WhatsApp bakery order",
   },

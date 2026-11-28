@@ -8,6 +8,9 @@ interface AdminCategoriesPanelProps {
   onToast: (message: string) => void;
 }
 
+const inlineInput =
+  'flex-1 bg-[#FFF8EF]/60 border border-[#EADCCB] rounded-xl px-3 py-2 text-sm text-[#3B2118] focus:outline-none focus:border-[#C89555]';
+
 export const AdminCategoriesPanel: React.FC<AdminCategoriesPanelProps> = ({ onToast }) => {
   const { categories, products } = useCatalog();
   const { confirm } = useDialog();
@@ -37,14 +40,14 @@ export const AdminCategoriesPanel: React.FC<AdminCategoriesPanelProps> = ({ onTo
   const saveEdit = async () => {
     if (!editingName) return;
     const result = await renameCategory(editingName, draft);
-    onToast(result.ok ? 'Category renamed (products updated).' : result.error);
+    onToast(result.ok ? 'Category renamed (cakes updated).' : result.error);
     if (result.ok) cancelEdit();
   };
 
   const handleDelete = async (name: string) => {
     const shouldDelete = await confirm({
       title: 'Delete this category?',
-      message: `"${name}" will be removed from the catalogue. Categories that still have products cannot be deleted.`,
+      message: `"${name}" will be removed from the catalogue. Categories that still have cakes cannot be deleted.`,
       confirmLabel: 'Delete category',
       tone: 'danger',
     });
@@ -58,7 +61,8 @@ export const AdminCategoriesPanel: React.FC<AdminCategoriesPanelProps> = ({ onTo
       <div>
         <h2 className="font-serif-heading text-xl font-bold text-[#3B2118]">Categories</h2>
         <p className="text-xs text-[#3B2118]/60">
-          {categories.length} categor{categories.length === 1 ? 'y' : 'ies'} · renaming a category also updates its products
+          {categories.length} categor{categories.length === 1 ? 'y' : 'ies'} · renaming a category also
+          updates its cakes
         </p>
       </div>
 
@@ -66,7 +70,7 @@ export const AdminCategoriesPanel: React.FC<AdminCategoriesPanelProps> = ({ onTo
         <input
           value={newName}
           onChange={(event) => setNewName(event.target.value)}
-          placeholder="New category name, e.g. Brownies"
+          placeholder="New category name, e.g. Cool Cakes"
           className="flex-1 bg-white border border-[#EADCCB] rounded-full px-4 py-2.5 text-sm text-[#3B2118] focus:outline-none focus:border-[#C89555]"
         />
         <button
@@ -85,13 +89,16 @@ export const AdminCategoriesPanel: React.FC<AdminCategoriesPanelProps> = ({ onTo
             const used = countFor(category);
 
             return (
-              <li key={category} className="flex flex-col sm:flex-row sm:items-center gap-2 px-4 py-3">
+              <li
+                key={category}
+                className="flex flex-col sm:flex-row sm:items-center gap-2 px-4 py-3"
+              >
                 {isEditing ? (
                   <div className="flex-1 flex items-center gap-2">
                     <input
                       value={draft}
                       onChange={(event) => setDraft(event.target.value)}
-                      className="flex-1 bg-[#FFF8EF]/60 border border-[#EADCCB] rounded-xl px-3 py-2 text-sm text-[#3B2118] focus:outline-none focus:border-[#C89555]"
+                      className={inlineInput}
                       autoFocus
                     />
                     <button
@@ -116,7 +123,7 @@ export const AdminCategoriesPanel: React.FC<AdminCategoriesPanelProps> = ({ onTo
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-sm text-[#3B2118] truncate">{category}</p>
                       <p className="text-[11px] text-[#3B2118]/55">
-                        {used} product{used === 1 ? '' : 's'}
+                        {used} cake{used === 1 ? '' : 's'}
                       </p>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
@@ -134,7 +141,7 @@ export const AdminCategoriesPanel: React.FC<AdminCategoriesPanelProps> = ({ onTo
                         className="p-2 rounded-full text-[#3B2118]/70 hover:text-red-600 hover:bg-red-50 disabled:opacity-30"
                         aria-label={`Delete ${category}`}
                         disabled={used > 0}
-                        title={used > 0 ? 'Move or delete the products first' : 'Delete category'}
+                        title={used > 0 ? 'Move or delete the cakes first' : 'Delete category'}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

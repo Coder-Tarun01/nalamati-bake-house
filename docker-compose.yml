@@ -27,6 +27,10 @@ services:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
       CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+    volumes:
+      # Uploaded product photos are plain files in the repo (backend/media/products).
+      # Bind-mounting keeps them on the host so they survive image rebuilds and are committable.
+      - ./backend/media:/app/media
     depends_on:
       db:
         condition: service_healthy

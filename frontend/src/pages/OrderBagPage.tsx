@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   ArrowRight,
+  MapPin,
   Minus,
   Plus,
   ShieldCheck,
@@ -14,6 +15,7 @@ import { Breadcrumb } from '../components/Breadcrumb';
 import { useBakery } from '../context/BakeryContext';
 import { Link, useRouter } from '../router/Router';
 import type { CartItem } from '../types/bakery';
+import { lineTotal as lineTotalFor } from '../utils/pricing';
 
 export const OrderBagPage = () => {
   const {
@@ -27,7 +29,7 @@ export const OrderBagPage = () => {
   const { navigate } = useRouter();
 
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const subtotal = cart.reduce((sum, item) => sum + lineTotalFor(item), 0);
 
   const handleCheckout = () => {
     if (cart.length === 0) return;
@@ -201,6 +203,13 @@ export const OrderBagPage = () => {
                       <span>Same-day delivery and pickup slots are subject to daily availability.</span>
                     </li>
                     <li className="flex items-start gap-2">
+                      <MapPin className="w-3.5 h-3.5 text-[#C89555] shrink-0 mt-0.5" />
+                      <span>
+                        We deliver exclusively in Kakinada and surrounding areas — delivery charges
+                        vary based on place and distance and are confirmed on WhatsApp.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
                       <Sparkles className="w-3.5 h-3.5 text-[#C89555] shrink-0 mt-0.5" />
                       <span>Your size, eggless and cake inscription choices are included in the message.</span>
                     </li>
@@ -231,7 +240,7 @@ const OrderBagItemRow = ({
   onIncrease,
   onRemove,
 }: OrderBagItemRowProps) => {
-  const lineTotal = item.product.price * item.quantity;
+  const lineTotal = lineTotalFor(item);
 
   return (
     <article className="bg-white rounded-3xl border border-[#EADCCB] shadow-2xs p-4 sm:p-5">
@@ -306,7 +315,7 @@ const OrderBagItemRow = ({
               </div>
               <span className="text-[11px] text-[#3B2118]/60 font-medium">
                 {currencySymbol}
-                {item.product.price.toLocaleString('en-IN')} each
+                {(item.unitPrice ?? item.product.price).toLocaleString('en-IN')} each
               </span>
             </div>
 

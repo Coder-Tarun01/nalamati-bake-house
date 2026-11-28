@@ -1,35 +1,33 @@
-from math import asin, cos, radians, sin, sqrt
+"""Delivery service areas: the Kakinada localities the bakery delivers to.
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import select
+Each row is a locality name plus its 6-digit PIN code — no coordinates, no geocoding.
+Checkout renders the **active** rows in a searchable, mandatory dropdown, and
+`POST /api/service-areas/validate` is the strict gate applied when an order is placed:
+
+* unknown id            → 404 with "Service not available at this area"
+* existing but inactive → 409 with "Service not available at this area"
+* active                → 200 with the locality + pincode the order is accepted for
+"""
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..geocoding import GeocodingError, search_places
 from ..models import AdminUser, ServiceArea
 from ..schemas import (
-    GeocodeResult,
+    ServiceabilityOut,
     ServiceAreaIn,
     ServiceAreaOut,
     ServiceAreaUpdate,
-    ServiceabilityCheckIn,
-    ServiceabilityOut,
+    ServiceAreaValidateIn,
 )
 from ..security import get_current_admin
 
-router = APIRouter(prefix="/api", tags=["service-areas"])
+router = APIRouter(prefix="/api/service-areas", tags=["service-areas"])
 
-EARTH_RADIUS_KM = 6371.0088
-
-
-def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    delta_lat = radians(lat2 - lat1)
-    delta_lon = radians(lon2 - lon1)
-    a = (
-        sin(delta_lat / 2) ** 2
-        + cos(radians(lat1)) * cos(radians(lat2)) * sin(delta_lon / 2) ** 2
-    )
-    return 2 * EARTH_RADIUS_KM * asin(sqrt(a))
+# Returned to the storefront whenever the chosen locality is unknown or switched off.
+OUT_OF_AREA_MESSAGE = "Service not available at this area"
 
 
 def _get_area(db: Session, area_id: int) -> ServiceArea:
@@ -39,114 +37,119 @@ def _get_area(db: Session, area_id: int) -> ServiceArea:
     return area
 
 
-@router.get("/geocode", response_model=list[GeocodeResult])
-def geocode(q: str = Query(min_length=2, max_length=160)) -> list[GeocodeResult]:
-    """Address → coordinates, proxied through Nominatim (OpenStreetMap)."""
-    try:
-        return [GeocodeResult(**place) for place in search_places(q)]
-    except GeocodingError as error:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error))
+def _assert_unique_locality(db: Session, locality: str, exclude_id: int | None = None) -> None:
+    existing = db.scalar(
+        select(ServiceArea).where(func.lower(ServiceArea.locality) == locality.lower())
+    )
+    if existing is not None and existing.id != exclude_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f'"{locality}" is already in the service area list',
+        )
 
 
-@router.get("/service-areas", response_model=list[ServiceAreaOut])
-def list_service_areas(
-    db: Session = Depends(get_db), _: AdminUser = Depends(get_current_admin)
-) -> list[ServiceAreaOut]:
-    areas = db.scalars(select(ServiceArea).order_by(ServiceArea.name)).all()
+def _clean_pincode(pincode: str) -> str:
+    digits = pincode.strip()
+    if not (len(digits) == 6 and digits.isdigit()):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="PIN code must be exactly 6 digits (for example 533005).",
+        )
+    return digits
+
+
+@router.get("", response_model=list[ServiceAreaOut])
+def list_active_areas(db: Session = Depends(get_db)) -> list[ServiceAreaOut]:
+    """Public: every *active* locality — this is what the checkout dropdown offers."""
+    areas = db.scalars(
+        select(ServiceArea).where(ServiceArea.is_active.is_(True)).order_by(ServiceArea.locality)
+    ).all()
     return [ServiceAreaOut.model_validate(area) for area in areas]
 
 
-@router.post("/service-areas", response_model=ServiceAreaOut, status_code=status.HTTP_201_CREATED)
-def create_service_area(
+@router.get("/all", response_model=list[ServiceAreaOut])
+def list_all_areas(
+    db: Session = Depends(get_db), _: AdminUser = Depends(get_current_admin)
+) -> list[ServiceAreaOut]:
+    """Admin: every locality, inactive ones included."""
+    areas = db.scalars(select(ServiceArea).order_by(ServiceArea.locality)).all()
+    return [ServiceAreaOut.model_validate(area) for area in areas]
+
+
+@router.post("", response_model=ServiceAreaOut, status_code=status.HTTP_201_CREATED)
+def create_area(
     payload: ServiceAreaIn,
     db: Session = Depends(get_db),
     _: AdminUser = Depends(get_current_admin),
 ) -> ServiceAreaOut:
-    area = ServiceArea(**payload.model_dump())
+    locality = payload.locality.strip()
+    _assert_unique_locality(db, locality)
+
+    area = ServiceArea(
+        locality=locality,
+        pincode=_clean_pincode(payload.pincode),
+        is_active=payload.is_active,
+    )
     db.add(area)
     db.commit()
     db.refresh(area)
     return ServiceAreaOut.model_validate(area)
 
 
-@router.put("/service-areas/{area_id}", response_model=ServiceAreaOut)
-def update_service_area(
-    area_id: int,
-    payload: ServiceAreaIn,
-    db: Session = Depends(get_db),
-    _: AdminUser = Depends(get_current_admin),
-) -> ServiceAreaOut:
-    area = _get_area(db, area_id)
-    for field, value in payload.model_dump().items():
-        setattr(area, field, value)
-    db.commit()
-    db.refresh(area)
-    return ServiceAreaOut.model_validate(area)
-
-
-@router.patch("/service-areas/{area_id}", response_model=ServiceAreaOut)
-def patch_service_area(
+@router.patch("/{area_id}", response_model=ServiceAreaOut)
+def update_area(
     area_id: int,
     payload: ServiceAreaUpdate,
     db: Session = Depends(get_db),
     _: AdminUser = Depends(get_current_admin),
 ) -> ServiceAreaOut:
     area = _get_area(db, area_id)
-    for field, value in payload.model_dump(exclude_unset=True).items():
-        if value is not None:
-            setattr(area, field, value)
+    changes = payload.model_dump(exclude_unset=True)
+
+    if isinstance(changes.get("locality"), str):
+        locality = changes["locality"].strip()
+        _assert_unique_locality(db, locality, exclude_id=area.id)
+        area.locality = locality
+
+    if isinstance(changes.get("pincode"), str):
+        area.pincode = _clean_pincode(changes["pincode"])
+
+    if changes.get("is_active") is not None:
+        area.is_active = changes["is_active"]
+
     db.commit()
     db.refresh(area)
     return ServiceAreaOut.model_validate(area)
 
 
-@router.delete("/service-areas/{area_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_service_area(
+@router.delete("/{area_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_area(
     area_id: int,
     db: Session = Depends(get_db),
     _: AdminUser = Depends(get_current_admin),
 ) -> Response:
-    area = _get_area(db, area_id)
-    db.delete(area)
+    db.delete(_get_area(db, area_id))
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/service-areas/check", response_model=ServiceabilityOut)
-def check_serviceability(
-    payload: ServiceabilityCheckIn, db: Session = Depends(get_db)
+@router.post("/validate", response_model=ServiceabilityOut)
+def validate_service_area(
+    payload: ServiceAreaValidateIn, db: Session = Depends(get_db)
 ) -> ServiceabilityOut:
-    """Public: is this coordinate inside one of the active delivery zones?"""
-    areas = db.scalars(select(ServiceArea).where(ServiceArea.is_active.is_(True))).all()
-    if not areas:
-        return ServiceabilityOut(
-            serviceable=False,
-            message="Online delivery is not open yet — please contact us on WhatsApp.",
-        )
+    """Public: strict check performed when the customer places an order."""
+    area = db.get(ServiceArea, payload.service_area_id)
 
-    distance, nearest = min(
-        (
-            (haversine_km(payload.latitude, payload.longitude, area.latitude, area.longitude), area)
-            for area in areas
-        ),
-        key=lambda pair: pair[0],
-    )
+    if area is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=OUT_OF_AREA_MESSAGE)
 
-    serviceable = distance <= nearest.radius_km
-    message = (
-        f"Good news — we deliver to this address ({nearest.name}, about {distance:.1f} km away)."
-        if serviceable
-        else (
-            f"Sorry, this address is about {distance:.1f} km from our nearest zone "
-            f"({nearest.name}, {nearest.radius_km:g} km radius). "
-            "Message us on WhatsApp and we will see what we can arrange."
-        )
-    )
+    if not area.is_active:
+        # Rejected — an order can never be placed for a paused locality.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=OUT_OF_AREA_MESSAGE)
 
     return ServiceabilityOut(
-        serviceable=serviceable,
-        area_name=nearest.name,
-        distance_km=round(distance, 1),
-        radius_km=nearest.radius_km,
-        message=message,
+        serviceable=True,
+        locality=area.locality,
+        pincode=area.pincode,
+        message=f"We deliver to {area.locality} ({area.pincode}).",
     )

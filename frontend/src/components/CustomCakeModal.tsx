@@ -3,19 +3,54 @@ import { X, Sparkles } from 'lucide-react';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { useBakery } from '../context/BakeryContext';
 import { buildWhatsAppUrl } from '../config/bakeryConfig';
+import { isChocolateFlavour } from '../utils/pricing';
+
+/** Occasions and weights that go through the quote flow instead of the fixed-price menu. */
+const OCCASIONS = [
+  'Birthday',
+  'Wedding',
+  'Reception',
+  'Anniversary',
+  'Baby Shower / Gender Reveal',
+  'Corporate / Company Event',
+  'Other Celebration',
+];
+
+const WEIGHTS = ['2 kg', '3 kg', '4 kg', '5 kg', '6 kg', '8 kg or more'];
+
+const FLAVOURS = [
+  'Vennilla',
+  'Strawberry',
+  'Butter Scotch',
+  'Pine Apple',
+  'Black Currant',
+  'Milk Almond',
+  'Black Forest',
+  'Red Velvet',
+  'Chocolate',
+  'Belgium Chocolate',
+  'Choco Almond',
+  'Choco Chips',
+  'Chocolate Truffle',
+  'Custom Flavour (let us discuss)',
+];
 
 export const CustomCakeModal: React.FC = () => {
   const { isCustomCakeModalOpen, setIsCustomCakeModalOpen, config, showToast } = useBakery();
 
-  const [occasion, setOccasion] = useState('Birthday Celebration');
-  const [servings, setServings] = useState('10-15 Guests (1.5 kg)');
-  const [flavor, setFlavor] = useState('Belgian Dark Chocolate Ganache');
+  const [occasion, setOccasion] = useState(OCCASIONS[0]);
+  const [servings, setServings] = useState(WEIGHTS[0]);
+  const [flavor, setFlavor] = useState(FLAVOURS[0]);
   const [isEggless, setIsEggless] = useState(false);
   const [customMessage, setCustomMessage] = useState('');
   const [eventDate, setEventDate] = useState('');
   const [themeNotes, setThemeNotes] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+
+  // Chocolate cakes cannot be eggless — the same rule the API enforces.
+  const egglessLocked = isChocolateFlavour(flavor);
 
   useEffect(() => {
     if (isCustomCakeModalOpen) {
@@ -28,29 +63,30 @@ export const CustomCakeModal: React.FC = () => {
   if (!isCustomCakeModalOpen) return null;
 
   const buildCustomInquiryMessage = () => {
-    let msg = `🎂 *CUSTOM CAKE INQUIRY - ${config.brandName.toUpperCase()}*\n`;
+    const eggless = egglessLocked ? false : isEggless;
+    let msg = `🎂 *CUSTOM CAKE QUOTE REQUEST - ${config.brandName.toUpperCase()}*\n`;
     msg += `Hello ${config.brandName},\n`;
-    msg += `I would like to inquire about a bespoke celebration cake:\n\n`;
+    msg += `I would like a quote for a celebration cake:\n\n`;
     msg += `• *Occasion:* ${occasion}\n`;
-    msg += `• *Guest Count / Weight:* ${servings}\n`;
-    msg += `• *Preferred Flavor:* ${flavor}\n`;
-    msg += `• *Dietary Option:* ${isEggless ? 'Eggless (Vegetarian)' : 'Regular'}\n`;
+    msg += `• *Cake Weight:* ${servings}\n`;
+    msg += `• *Flavour:* ${flavor}\n`;
+    msg += `• *Egg Preference:* ${eggless ? 'Eggless (+ surcharge applies)' : 'Egg (standard)'}\n`;
     if (customMessage.trim()) {
-      msg += `• *Inscription on Cake:* "${customMessage.trim()}"\n`;
+      msg += `• *Message on Cake:* "${customMessage.trim()}"\n`;
     }
     if (eventDate.trim()) {
-      msg += `• *Target Event Date:* ${eventDate.trim()}\n`;
-    }
-    if (customerName.trim()) {
-      msg += `• *Customer Name:* ${customerName.trim()}\n`;
-    }
-    if (customerPhone.trim()) {
-      msg += `• *Contact Phone:* ${customerPhone.trim()}\n`;
+      msg += `• *Required Date:* ${eventDate.trim()}\n`;
     }
     if (themeNotes.trim()) {
-      msg += `• *Design & Theme Details:* ${themeNotes.trim()}\n`;
+      msg += `• *Design / Customisation Notes:* ${themeNotes.trim()}\n`;
     }
-    msg += `\nI will also attach my photo inspiration / Pinterest reference in this chat. Please provide estimated pricing and availability. Thank you!`;
+
+    msg += `\n*CUSTOMER DETAILS*\n`;
+    if (customerName.trim()) msg += `• Name: ${customerName.trim()}\n`;
+    if (customerPhone.trim()) msg += `• Phone: ${customerPhone.trim()}\n`;
+    if (deliveryAddress.trim()) msg += `• Delivery Address: ${deliveryAddress.trim()}\n`;
+
+    msg += `\nPlease confirm the final cake price and delivery charges. I can share reference photos in this chat. Thank you!`;
     return msg;
   };
 
@@ -90,7 +126,8 @@ export const CustomCakeModal: React.FC = () => {
             Design Your Custom Celebration Cake
           </h3>
           <p className="text-xs text-[#FFF8EF]/80 mt-1">
-            Fill in your preferred celebration details and connect directly with our head pastry artist.
+            For 2 kg and above, or any custom design. Tell us the occasion, weight and design — we
+            confirm the final cake price and delivery charges on WhatsApp.
           </p>
         </div>
 
@@ -108,13 +145,11 @@ export const CustomCakeModal: React.FC = () => {
                 onChange={(e) => setOccasion(e.target.value)}
                 className="w-full bg-white border border-[#EADCCB] rounded-xl px-4 py-2.5 text-base sm:text-sm text-[#3B2118] focus:outline-none focus:border-[#C89555]"
               >
-                <option value="Birthday Celebration">Birthday Celebration</option>
-                <option value="Wedding Masterpiece">Wedding Masterpiece</option>
-                <option value="Anniversary Cake">Anniversary Cake</option>
-                <option value="Baby Shower / Gender Reveal">Baby Shower / Gender Reveal</option>
-                <option value="Graduation / Milestone">Graduation / Milestone</option>
-                <option value="Corporate / Company Gala">Corporate / Company Gala</option>
-                <option value="Other Custom Theme">Other Custom Theme</option>
+                {OCCASIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -127,11 +162,11 @@ export const CustomCakeModal: React.FC = () => {
                 onChange={(e) => setServings(e.target.value)}
                 className="w-full bg-white border border-[#EADCCB] rounded-xl px-4 py-2.5 text-base sm:text-sm text-[#3B2118] focus:outline-none focus:border-[#C89555]"
               >
-                <option value="Small: 6-8 Guests (1 kg)">Small: 6-8 Guests (1 kg)</option>
-                <option value="Medium: 10-15 Guests (1.5 kg)">Medium: 10-15 Guests (1.5 kg)</option>
-                <option value="Large: 20-25 Guests (2.5 kg)">Large: 20-25 Guests (2.5 kg)</option>
-                <option value="2-Tier: 30-40 Guests (3.5 kg)">2-Tier: 30-40 Guests (3.5 kg)</option>
-                <option value="3-Tier: 50+ Guests (5+ kg)">3-Tier: 50+ Guests (5+ kg)</option>
+                {WEIGHTS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -146,40 +181,32 @@ export const CustomCakeModal: React.FC = () => {
               onChange={(e) => setFlavor(e.target.value)}
               className="w-full bg-white border border-[#EADCCB] rounded-xl px-4 py-2.5 text-base sm:text-sm text-[#3B2118] focus:outline-none focus:border-[#C89555]"
             >
-              <option value="Belgian Dark Chocolate Ganache">Belgian Dark Chocolate Ganache</option>
-              <option value="Madagascar Bourbon Vanilla & Fresh Berries">Madagascar Bourbon Vanilla & Fresh Berries</option>
-              <option value="Lotus Biscoff Salted Caramel">Lotus Biscoff Salted Caramel</option>
-              <option value="Classic Red Velvet Cream Cheese">Classic Red Velvet Cream Cheese</option>
-              <option value="Nutella Hazelnut Praline">Nutella Hazelnut Praline</option>
-              <option value="Mango Passionfruit (Seasonal)">Mango Passionfruit (Seasonal)</option>
-              <option value="Earl Grey Lavender White Chocolate">Earl Grey Lavender White Chocolate</option>
-              <option value="Custom Flavor Request (Let's discuss)">Custom Flavor Request (Let's discuss)</option>
+              {FLAVOURS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
             </select>
           </div>
 
           {/* Eggless Option */}
-          <div className="bg-white p-3.5 rounded-2xl border border-[#EADCCB] flex items-center justify-between">
+          <div className="bg-white p-3.5 rounded-2xl border border-[#EADCCB] flex items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-bold text-[#3B2118]">
-                🌱 Dietary Preference: Eggless Sponge
-              </p>
+              <p className="text-xs font-bold text-[#3B2118]">🌱 Eggless Sponge</p>
               <p className="text-[11px] text-[#3B2118]/70">
-                Crafted using our secret egg-free buttermilk & yogurt recipe.
+                {egglessLocked
+                  ? 'Not available for chocolate flavours.'
+                  : 'Available for non-chocolate flavours (+₹50 per 500g, +₹100 per 1kg).'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsEggless(!isEggless)}
-              className={`w-12 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors ${
-                isEggless ? 'bg-emerald-600' : 'bg-gray-300'
-              }`}
-            >
-              <div
-                className={`bg-white w-4 h-4 rounded-full shadow transform transition-transform ${
-                  isEggless ? 'translate-x-6' : 'translate-x-0'
-                }`}
-              />
-            </button>
+            <input
+              type="checkbox"
+              checked={!egglessLocked && isEggless}
+              disabled={egglessLocked}
+              onChange={(e) => setIsEggless(e.target.checked)}
+              className="w-5 h-5 accent-[#1b5e20] disabled:opacity-40 shrink-0 mt-0.5"
+              aria-label="Eggless sponge"
+            />
           </div>
 
           {/* Inscription & Date */}
@@ -252,6 +279,20 @@ export const CustomCakeModal: React.FC = () => {
                 className="w-full bg-white border border-[#EADCCB] rounded-xl px-4 py-2.5 text-base sm:text-sm text-[#3B2118] focus:outline-none focus:border-[#C89555]"
               />
             </div>
+          </div>
+
+          {/* Delivery Address */}
+          <div>
+            <label className="block text-xs font-bold text-[#3B2118] uppercase tracking-wider mb-1.5">
+              Delivery Address *
+            </label>
+            <textarea
+              rows={2}
+              value={deliveryAddress}
+              onChange={(e) => setDeliveryAddress(e.target.value)}
+              placeholder="House / flat, street, area, city, pincode"
+              className="w-full bg-white border border-[#EADCCB] rounded-xl px-4 py-2 text-base sm:text-sm text-[#3B2118] focus:outline-none focus:border-[#C89555]"
+            />
           </div>
 
           {/* Submit */}

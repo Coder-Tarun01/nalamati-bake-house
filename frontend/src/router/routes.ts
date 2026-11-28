@@ -22,7 +22,7 @@ export const ROUTES: RouteMeta[] = [
     label: 'Home',
     title: 'Freshly Baked Happiness, Made With Love',
     description:
-      'Artisanal cakes, pastries and freshly baked treats crafted daily in small batches. Browse the menu, customise your celebration cake and order directly on WhatsApp.',
+      'Artisanal cakes, pastries and freshly baked treats crafted daily in small batches, delivered exclusively in Kakinada and surrounding areas. Browse the menu, customise your celebration cake and order directly on WhatsApp.',
     inNav: true,
   },
   {
@@ -36,9 +36,9 @@ export const ROUTES: RouteMeta[] = [
   {
     path: '/products',
     label: 'Our Products',
-    title: 'Artisanal Cakes, Pastries & Bakes',
+    title: 'Cakes & Custom Celebration Orders',
     description:
-      'Explore our full product catalogue: birthday cakes, wedding cakes, custom cakes, pastries, cupcakes, cookies, biscuits, desserts and artisan bakery specials.',
+      'Explore our cake menu: Cool Cakes and Normal Cakes in 500g and 1kg — plus custom 2kg to 8kg+ celebration cakes quoted on WhatsApp. Delivered exclusively in Kakinada and surrounding areas.',
     inNav: true,
   },
   {
@@ -62,7 +62,7 @@ export const ROUTES: RouteMeta[] = [
     label: 'Contact',
     title: 'Contact & Bakery Location',
     description:
-      'Call, WhatsApp, email or visit the bakery. Find our address, opening hours, directions and send a celebration inquiry directly from the website.',
+      'Call, WhatsApp, email or visit the bakery. Find our address, opening hours, directions and send a celebration inquiry directly from the website. Delivery is available exclusively in Kakinada and surrounding areas.',
     inNav: true,
   },
   {
@@ -86,7 +86,7 @@ export const ROUTES: RouteMeta[] = [
     label: 'Terms & Conditions',
     title: 'Terms & Conditions',
     description:
-      'Purchasing and pricing, settlements, shipping and delivery, returns and cancellations, refund policy, platform guidelines and liability terms.',
+      'Purchasing and pricing, settlements, shipping and delivery, service area coverage, returns and cancellations, refund policy, platform guidelines and liability terms.',
     inNav: false,
   },
   {

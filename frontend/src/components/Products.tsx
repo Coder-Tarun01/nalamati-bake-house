@@ -4,10 +4,11 @@ import { WhatsAppIcon } from './WhatsAppIcon';
 import type { ProductItem } from '../types/bakery';
 import { useBakery } from '../context/BakeryContext';
 import { useCatalog } from '../admin/useCatalog';
+import { SIZE_HALF_KG, SIZE_ONE_KG, egglessSurchargeFor, isChocolateProduct, unitPriceFor } from '../utils/pricing';
 
 export const Products: React.FC = () => {
   const { config, openOrderModal, addToCart } = useBakery();
-  const { products, categories } = useCatalog();
+  const { products, categories, loaded, source } = useCatalog();
   const CATEGORIES = useMemo(() => ['All', ...categories], [categories]);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,10 +55,15 @@ export const Products: React.FC = () => {
             Handcrafted Menu
           </div>
           <h2 className="font-serif-heading text-2xl sm:text-3xl md:text-4xl lg:text-5xl text-[#3B2118] font-bold tracking-tight">
-            Our Artisanal Products
+            Our Cake Menu
           </h2>
           <p className="mt-3 sm:mt-4 text-sm sm:text-base md:text-lg text-[#3B2118]/80 leading-relaxed font-normal">
-            Freshly prepared daily in small batches. Select any treat to order directly via WhatsApp or customize for your celebration.
+            Cool Cakes and Normal Cakes, baked fresh to order. Every cake comes in <strong>500g</strong> or{' '}
+            <strong>1kg</strong> — 2 kg and above is a custom order quoted on WhatsApp.
+          </p>
+          <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#EADCCB]/40 border border-[#EADCCB] px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold text-[#751F2B]">
+            <span aria-hidden="true">🎂</span>
+            Freshly baked &amp; delivered exclusively in Kakinada and surrounding areas.
           </p>
         </div>
 
@@ -139,11 +145,33 @@ export const Products: React.FC = () => {
         {/* Product Count & Guide Note */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-[#3B2118]/70 mb-6 gap-1">
           <span>Showing <strong>{filteredProducts.length}</strong> items in catalogue</span>
-          <span className="italic">*Prices shown are guide placeholders & fully editable</span>
+          {source === 'bundled' && (
+            <span className="text-amber-800 font-semibold">Offline copy — live menu unavailable.</span>
+          )}
+          <span className="italic">*2 kg &amp; above: custom quote on WhatsApp · standard cakes are egg</span>
         </div>
 
         {/* Products Grid */}
-        {filteredProducts.length === 0 ? (
+        {!loaded ? (
+          <div aria-busy="true" aria-live="polite">
+            <p className="text-xs text-[#3B2118]/60 mb-3">Loading the cake menu…</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 lg:gap-8">
+              {[0, 1, 2].map((index) => (
+                <div
+                  key={index}
+                  className="rounded-3xl border border-[#EADCCB]/80 bg-white overflow-hidden animate-pulse"
+                >
+                  <div className="aspect-4/3 bg-[#EADCCB]/40" />
+                  <div className="p-5 space-y-3">
+                    <div className="h-4 w-2/3 rounded-full bg-[#EADCCB]/60" />
+                    <div className="h-3 w-full rounded-full bg-[#EADCCB]/40" />
+                    <div className="h-3 w-4/5 rounded-full bg-[#EADCCB]/40" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : filteredProducts.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-3xl border border-[#EADCCB] p-8 max-w-md mx-auto">
             <p className="text-lg font-bold text-[#3B2118]">No products match your search</p>
             <p className="text-xs text-[#3B2118]/70 mt-1 mb-4">
@@ -169,8 +197,16 @@ export const Products: React.FC = () => {
                   key={product.id}
                   product={product}
                   currencySymbol={config.currencySymbol}
-                  onOrderNow={() => openOrderModal(product)}
-                  onAddToCart={() => addToCart(product)}
+                  onOrderNow={(selection) => openOrderModal(product, selection)}
+                  onAddToCart={(selection) =>
+                    addToCart(
+                      product,
+                      selection.size,
+                      selection.isEggless,
+                      '',
+                      unitPriceFor(product, selection.size, selection.isEggless)
+                    )
+                  }
                 />
               ))}
             </div>
@@ -206,11 +242,16 @@ export const Products: React.FC = () => {
   );
 };
 
+interface CardSelection {
+  size: string;
+  isEggless: boolean;
+}
+
 interface ProductCardProps {
   product: ProductItem;
   currencySymbol: string;
-  onOrderNow: () => void;
-  onAddToCart: () => void;
+  onOrderNow: (selection: CardSelection) => void;
+  onAddToCart: (selection: CardSelection) => void;
 }
 
 const ProductCard: React.FC<ProductCardProps> = ({
@@ -221,8 +262,28 @@ const ProductCard: React.FC<ProductCardProps> = ({
 }) => {
   const [isAdded, setIsAdded] = useState(false);
 
+  // 500g / 1kg selectors, plus egg / eggless — the card is the order configurator.
+  const sizes = useMemo(() => {
+    const allowed = (product.sizes ?? []).filter(
+      (size) => size === SIZE_HALF_KG || size === SIZE_ONE_KG
+    );
+    return allowed.length > 0 ? allowed : [SIZE_HALF_KG, SIZE_ONE_KG];
+  }, [product.sizes]);
+
+  const [size, setSize] = useState<string>(
+    sizes.includes(SIZE_HALF_KG) ? SIZE_HALF_KG : sizes[0]
+  );
+  const [isEggless, setIsEggless] = useState(false);
+
+  // Chocolate cakes never offer eggless (the API enforces the same rule).
+  const canEggless = Boolean(product.isEgglessAvailable) && !isChocolateProduct(product);
+  const egglessSelected = canEggless && isEggless;
+  const price = unitPriceFor(product, size, egglessSelected);
+
+  const selection: CardSelection = { size, isEggless: egglessSelected };
+
   const handleAddClick = () => {
-    onAddToCart();
+    onAddToCart(selection);
     setIsAdded(true);
     setTimeout(() => setIsAdded(false), 1500);
   };
@@ -258,9 +319,9 @@ const ProductCard: React.FC<ProductCardProps> = ({
         </div>
 
         {/* Dietary Pill */}
-        {product.isEgglessAvailable && (
+        {canEggless && (
           <div className="absolute top-3 right-3 bg-white/95 backdrop-blur-xs text-[#1b5e20] text-[10px] font-bold px-2.5 py-1 rounded-full border border-emerald-200 shadow-xs">
-            🌱 Eggless Avail.
+            🌱 Eggless option
           </div>
         )}
 
@@ -283,21 +344,84 @@ const ProductCard: React.FC<ProductCardProps> = ({
           {product.description}
         </p>
 
-        {/* Weight / Unit info */}
-        {product.unit && (
-          <p className="text-[11px] font-medium text-[#C89555] mb-4">
-            Standard: {product.unit}
-          </p>
-        )}
+        {/* Size + egg preference selectors */}
+        <div className="space-y-2 mb-4">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#3B2118]/45 mr-0.5">
+              Size
+            </span>
+            {sizes.map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => setSize(option)}
+                aria-pressed={size === option}
+                className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors min-h-[30px] ${
+                  size === option
+                    ? 'bg-[#3B2118] text-white border-[#3B2118]'
+                    : 'bg-white text-[#3B2118]/75 border-[#EADCCB] hover:border-[#C89555]'
+                }`}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#3B2118]/45 mr-0.5">
+              Egg
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsEggless(false)}
+              aria-pressed={!egglessSelected}
+              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors min-h-[30px] ${
+                !egglessSelected
+                  ? 'bg-[#3B2118] text-white border-[#3B2118]'
+                  : 'bg-white text-[#3B2118]/75 border-[#EADCCB] hover:border-[#C89555]'
+              }`}
+            >
+              Egg
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsEggless(true)}
+              disabled={!canEggless}
+              aria-pressed={egglessSelected}
+              title={
+                canEggless
+                  ? `Eggless for ${size} · +${currencySymbol}${egglessSurchargeFor(product, size)}`
+                  : 'Chocolate cakes are not available eggless'
+              }
+              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors min-h-[30px] disabled:opacity-40 disabled:cursor-not-allowed ${
+                egglessSelected
+                  ? 'bg-[#1b5e20] text-white border-[#1b5e20]'
+                  : 'bg-white text-[#3B2118]/75 border-[#EADCCB] hover:border-[#1b5e20]'
+              }`}
+            >
+              🌱 Eggless
+              {canEggless && (
+                <span className="ml-1 opacity-70">
+                  +{currencySymbol}
+                  {egglessSurchargeFor(product, size)}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
 
         {/* Bottom Price & Actions */}
         <div className="mt-auto pt-3 border-t border-[#EADCCB]/60 flex items-center justify-between gap-2">
           
-          {/* Price */}
+          {/* Price for the current selection */}
           <div className="flex flex-col">
-            <span className="text-[10px] uppercase text-[#3B2118]/50 font-bold">Guide Price</span>
+            <span className="text-[10px] uppercase text-[#3B2118]/50 font-bold">
+              {size}
+              {egglessSelected ? ' · Eggless' : ''}
+            </span>
             <span className="font-serif-heading text-base sm:text-lg font-bold text-[#3B2118]">
-              {currencySymbol}{product.price.toLocaleString('en-IN')}
+              {currencySymbol}
+              {price.toLocaleString('en-IN')}
             </span>
           </div>
 
@@ -319,7 +443,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
 
             {/* Direct Order Now Modal */}
             <button
-              onClick={onOrderNow}
+              onClick={() => onOrderNow(selection)}
               className="inline-flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-semibold px-3.5 py-2.5 rounded-full shadow-xs hover:shadow-md transition-all active:scale-95 min-h-[40px]"
             >
               <WhatsAppIcon className="w-3.5 h-3.5" />

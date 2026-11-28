@@ -58,7 +58,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     const token = sessionStorage.getItem(TOKEN_KEY);
     if (token) finalHeaders.set('Authorization', `Bearer ${token}`);
   }
-  if (rest.body && !finalHeaders.has('Content-Type')) {
+  // FormData bodies must keep the browser-generated multipart Content-Type (with boundary).
+  const isMultipart = typeof FormData !== 'undefined' && rest.body instanceof FormData;
+  if (rest.body && !isMultipart && !finalHeaders.has('Content-Type')) {
     finalHeaders.set('Content-Type', 'application/json');
   }
 
@@ -88,39 +90,75 @@ export interface CatalogResponse {
   categories: string[];
 }
 
+/**
+ * SSE endpoint that pushes a `catalogue` event whenever the admin panel saves anything.
+ * Used by `startCatalogSync()` so every open device refreshes without a page reload.
+ */
+export function catalogStreamUrl(): string {
+  return `${API_BASE}/catalog/stream`;
+}
+
+export function getCatalogVersion() {
+  return request<{ version: number; updatedAt: number }>('/catalog/version');
+}
+
 export type ProductInput = Omit<ProductItem, 'id'>;
 
 export interface ServiceArea {
   id: number;
-  name: string;
-  latitude: number;
-  longitude: number;
-  radiusKm: number;
+  locality: string;
+  pincode: string;
   isActive: boolean;
 }
 
 export interface ServiceAreaInput {
-  name: string;
-  latitude: number;
-  longitude: number;
-  radiusKm: number;
-  isActive: boolean;
+  locality: string;
+  /** 6-digit India Post PIN code, e.g. "533005". */
+  pincode: string;
 }
 
 export interface Serviceability {
   serviceable: boolean;
-  areaName: string | null;
-  distanceKm: number | null;
-  radiusKm: number | null;
+  locality: string | null;
+  pincode: string | null;
   message: string;
 }
 
-export interface GeocodePlace {
-  displayName: string;
-  latitude: number;
-  longitude: number;
-  kind: string | null;
+/** Fixed category list shared by the admin form and the public gallery filters. */
+export const GALLERY_CATEGORIES = [
+  'Birthday Cakes',
+  'Chocolate Cakes',
+  'Pastries',
+  'Bakery Items',
+  'Custom Cake Designs',
+  'Storefront',
+] as const;
+
+export interface GalleryImage {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  image: string;
+  tags: string[];
+  position: number;
 }
+
+export type GalleryImageInput = Omit<GalleryImage, 'id' | 'position'>;
+
+export interface TestimonialRecord {
+  id: string;
+  customerName: string;
+  location: string;
+  occasion: string;
+  rating: number;
+  review: string;
+  dateLabel: string;
+  isVerified: boolean;
+  position: number;
+}
+
+export type TestimonialInput = Omit<TestimonialRecord, 'id' | 'position'>;
 
 export const api = {
   async login(username: string, password: string) {
@@ -173,6 +211,22 @@ export const api = {
     return request<void>(`/products/${encodeURIComponent(id)}`, { method: 'DELETE', auth: true });
   },
 
+  /** Empties the catalogue (admin only). Categories are left untouched. */
+  deleteAllProducts() {
+    return request<CatalogResponse>('/products', { method: 'DELETE', auth: true });
+  },
+
+  /** Uploads a product photo; the API stores it under `media/products` and returns its URL. */
+  uploadProductImage(file: File) {
+    const body = new FormData();
+    body.append('file', file);
+    return request<{ url: string; size: number }>('/uploads/product-image', {
+      method: 'POST',
+      auth: true,
+      body,
+    });
+  },
+
   addCategory(name: string) {
     return request<{ detail: string }>('/categories', {
       method: 'POST',
@@ -208,9 +262,15 @@ export const api = {
     });
   },
 
-  // ---- Delivery service areas ------------------------------------------------ //
+  // ---- Delivery service areas (locality + pincode) --------------------------- //
+  /** Public: the active localities checkout offers in its searchable dropdown. */
   listServiceAreas() {
-    return request<ServiceArea[]>('/service-areas', { auth: true });
+    return request<ServiceArea[]>('/service-areas');
+  },
+
+  /** Admin: every locality, inactive ones included. */
+  listAllServiceAreas() {
+    return request<ServiceArea[]>('/service-areas/all', { auth: true });
   },
 
   createServiceArea(input: ServiceAreaInput) {
@@ -221,19 +281,11 @@ export const api = {
     });
   },
 
-  updateServiceArea(id: number, input: ServiceAreaInput) {
-    return request<ServiceArea>(`/service-areas/${id}`, {
-      method: 'PUT',
-      auth: true,
-      body: JSON.stringify(input),
-    });
-  },
-
-  setServiceAreaActive(id: number, isActive: boolean) {
+  updateServiceArea(id: number, input: Partial<ServiceAreaInput> & { isActive?: boolean }) {
     return request<ServiceArea>(`/service-areas/${id}`, {
       method: 'PATCH',
       auth: true,
-      body: JSON.stringify({ isActive }),
+      body: JSON.stringify(input),
     });
   },
 
@@ -241,14 +293,77 @@ export const api = {
     return request<void>(`/service-areas/${id}`, { method: 'DELETE', auth: true });
   },
 
-  checkServiceability(latitude: number, longitude: number) {
-    return request<Serviceability>('/service-areas/check', {
+  /**
+   * Strict order gate: resolves the chosen service-area row.
+   * Unknown id → 404, inactive locality → 409, both with "Service not available at this area".
+   */
+  validateServiceArea(serviceAreaId: number) {
+    return request<Serviceability>('/service-areas/validate', {
       method: 'POST',
-      body: JSON.stringify({ latitude, longitude }),
+      body: JSON.stringify({ serviceAreaId }),
     });
   },
 
-  geocode(query: string) {
-    return request<GeocodePlace[]>(`/geocode?q=${encodeURIComponent(query)}`);
+  // ---- Gallery (admin managed, no sample data) -------------------------------- //
+  listGallery() {
+    return request<GalleryImage[]>('/gallery');
+  },
+
+  uploadGalleryImage(file: File) {
+    const body = new FormData();
+    body.append('file', file);
+    return request<{ url: string; size: number }>('/uploads/gallery-image', {
+      method: 'POST',
+      auth: true,
+      body,
+    });
+  },
+
+  createGalleryItem(input: GalleryImageInput) {
+    return request<GalleryImage>('/gallery', {
+      method: 'POST',
+      auth: true,
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateGalleryItem(id: string, input: GalleryImageInput) {
+    return request<GalleryImage>(`/gallery/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      auth: true,
+      body: JSON.stringify(input),
+    });
+  },
+
+  deleteGalleryItem(id: string) {
+    return request<void>(`/gallery/${encodeURIComponent(id)}`, { method: 'DELETE', auth: true });
+  },
+
+  // ---- Testimonials (admin managed, no sample data) --------------------------- //
+  listTestimonials() {
+    return request<TestimonialRecord[]>('/testimonials');
+  },
+
+  createTestimonial(input: TestimonialInput) {
+    return request<TestimonialRecord>('/testimonials', {
+      method: 'POST',
+      auth: true,
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateTestimonial(id: string, input: TestimonialInput) {
+    return request<TestimonialRecord>(`/testimonials/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      auth: true,
+      body: JSON.stringify(input),
+    });
+  },
+
+  deleteTestimonial(id: string) {
+    return request<void>(`/testimonials/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      auth: true,
+    });
   },
 };

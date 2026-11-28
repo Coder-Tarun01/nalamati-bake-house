@@ -1,16 +1,40 @@
+import asyncio
+import json
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..events import bump_catalog_version, catalog_version
+from ..media import remove_media_image
 from ..models import AdminUser, Category, Product
 from ..schemas import CatalogImportIn, CatalogOut, CategoryIn, MessageOut, ProductIn, ProductOut
 from ..security import get_current_admin
 from ..seed import load_seed_catalog
 
 router = APIRouter(prefix="/api", tags=["catalog"])
+
+# Any of these in the name/flavours means the cake is chocolate-based and can never be eggless.
+CHOCOLATE_MARKERS = ("choc", "truffle")
+
+
+def _commit(db: Session) -> None:
+    """Persists a catalogue change and notifies every connected client (SSE)."""
+    db.commit()
+    bump_catalog_version()
+
+
+def _assert_eggless_rule(payload: ProductIn) -> None:
+    """Strict rule: chocolate cakes have no eggless option."""
+    haystack = " ".join([payload.name, *payload.flavors]).lower()
+    if payload.is_eggless_available and any(marker in haystack for marker in CHOCOLATE_MARKERS):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Chocolate cakes cannot be offered as eggless",
+        )
 
 
 def _read_catalog(db: Session) -> CatalogOut:
@@ -42,6 +66,56 @@ def read_catalog(db: Session = Depends(get_db)) -> CatalogOut:
     return _read_catalog(db)
 
 
+@router.get("/catalog/version")
+def read_catalog_version() -> dict:
+    """Cheap polling fallback for clients that cannot hold an EventSource open."""
+    version, updated_at = catalog_version()
+    return {"version": version, "updatedAt": updated_at}
+
+
+@router.get("/catalog/stream")
+async def stream_catalog(request: Request) -> StreamingResponse:
+    """Server-Sent Events: fires `catalogue` whenever any admin edit is committed.
+
+    Every connected device (storefront tabs, other admin sessions) refetches the catalogue on the
+    event, so changes appear everywhere within about a second — no page reload needed.
+    """
+
+    async def event_source():
+        last_version = -1
+        seconds_since_heartbeat = 0
+
+        # First frame is immediate so a fresh client syncs as soon as it connects.
+        while True:
+            if await request.is_disconnected():
+                break
+
+            version, updated_at = catalog_version()
+            if version != last_version:
+                last_version = version
+                payload = json.dumps({"version": version, "updatedAt": updated_at})
+                yield f"event: catalogue\ndata: {payload}\n\n"
+                seconds_since_heartbeat = 0
+            else:
+                seconds_since_heartbeat += 1
+                if seconds_since_heartbeat >= 15:
+                    seconds_since_heartbeat = 0
+                    yield ": keep-alive\n\n"
+
+            await asyncio.sleep(1)
+
+    return StreamingResponse(
+        event_source(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            # nginx must not buffer the stream.
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 @router.post("/products", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
 def create_product(
     payload: ProductIn,
@@ -49,10 +123,11 @@ def create_product(
     _: AdminUser = Depends(get_current_admin),
 ) -> ProductOut:
     _assert_category_exists(db, payload.category)
+    _assert_eggless_rule(payload)
 
     product = Product(id=f"p-{uuid.uuid4().hex[:12]}", **payload.model_dump())
     db.add(product)
-    db.commit()
+    _commit(db)
     db.refresh(product)
     return ProductOut.model_validate(product)
 
@@ -66,12 +141,19 @@ def update_product(
 ) -> ProductOut:
     product = _get_product(db, product_id)
     _assert_category_exists(db, payload.category)
+    _assert_eggless_rule(payload)
 
+    previous_image = product.image
     for field, value in payload.model_dump().items():
         setattr(product, field, value)
 
-    db.commit()
+    _commit(db)
     db.refresh(product)
+
+    # Replacing a photo leaves the previous upload behind — remove it.
+    if previous_image != product.image:
+        remove_media_image(previous_image)
+
     return ProductOut.model_validate(product)
 
 
@@ -82,9 +164,27 @@ def delete_product(
     _: AdminUser = Depends(get_current_admin),
 ) -> Response:
     product = _get_product(db, product_id)
+    image = product.image
     db.delete(product)
-    db.commit()
+    _commit(db)
+    # Uploaded photos are real files, so drop the one this row owned.
+    remove_media_image(image)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/products", response_model=CatalogOut)
+def delete_all_products(
+    db: Session = Depends(get_db),
+    _: AdminUser = Depends(get_current_admin),
+) -> CatalogOut:
+    """Empties the product catalogue in one go. Categories and service areas are kept."""
+    images = list(db.scalars(select(Product.image)))
+    db.execute(delete(Product))
+    _commit(db)
+    # Uploaded photos would otherwise linger in media/products forever.
+    for image in images:
+        remove_media_image(image)
+    return _read_catalog(db)
 
 
 @router.post("/categories", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
@@ -103,7 +203,7 @@ def create_category(
 
     position = (db.scalar(select(func.max(Category.position))) or 0) + 1
     db.add(Category(name=name, position=position))
-    db.commit()
+    _commit(db)
     return MessageOut(detail=name)
 
 
@@ -125,7 +225,7 @@ def rename_category(
 
     # A single UPDATE statement lets Postgres cascade the new name onto every product.
     db.execute(update(Category).where(Category.name == name).values(name=new_name))
-    db.commit()
+    _commit(db)
     return MessageOut(detail=new_name)
 
 
@@ -147,15 +247,17 @@ def delete_category(
         )
 
     db.delete(category)
-    db.commit()
+    _commit(db)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post("/catalog/reset", response_model=CatalogOut)
 def reset_catalog(
     db: Session = Depends(get_db), _: AdminUser = Depends(get_current_admin)
 ) -> CatalogOut:
     """Restores the catalogue shipped in backend/app/seed/catalog.json."""
     load_seed_catalog(db)
-    db.commit()
+    _commit(db)
     return _read_catalog(db)
 
 
@@ -178,6 +280,8 @@ def import_catalog(
                 detail=f'Product "{product.name}" uses unknown category "{product.category}"',
             )
 
+    # NOTE: uploaded photos are intentionally left on disk here — an exported catalogue can be
+    # re-imported verbatim, and its image URLs point at those same files.
     db.execute(delete(Product))
     db.execute(delete(Category))
     for index, name in enumerate(categories):
@@ -187,5 +291,5 @@ def import_catalog(
     for product in payload.products:
         db.add(Product(**product.model_dump()))
 
-    db.commit()
+    _commit(db)
     return _read_catalog(db)
