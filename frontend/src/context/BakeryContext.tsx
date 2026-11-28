@@ -18,6 +18,10 @@ interface BakeryContextType {
 
   isCustomCakeModalOpen: boolean;
   setIsCustomCakeModalOpen: (open: boolean) => void;
+  /** Design notes pre-filled into the custom cake form (e.g. a gallery design the customer liked). */
+  customOrderNote: string;
+  /** Opens the custom cake order form, optionally seeded with a note. */
+  openCustomOrder: (note?: string) => void;
 
   lightboxItem: GalleryItem | null;
   openLightbox: (item: GalleryItem) => void;
@@ -88,6 +92,7 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     isEggless?: boolean;
   } | null>(null);
   const [isCustomCakeModalOpen, setIsCustomCakeModalOpen] = useState(false);
+  const [customOrderNote, setCustomOrderNote] = useState('');
   const [lightboxItem, setLightboxItem] = useState<GalleryItem | null>(null);
   
   const [cart, setCart] = useState<CartItem[]>(() => {
@@ -145,6 +150,15 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const closeLightbox = () => {
     setLightboxItem(null);
+  };
+
+  /**
+   * Opens the custom cake order form. Pass a note (e.g. a gallery design the customer liked)
+   * and it is pre-filled into the "Theme, Color Scheme & Design Ideas" field.
+   */
+  const openCustomOrder = (note = '') => {
+    setCustomOrderNote(note);
+    setIsCustomCakeModalOpen(true);
   };
 
   const showToast = (msg: string) => {
@@ -294,6 +308,8 @@ export const BakeryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         closeOrderModal,
         isCustomCakeModalOpen,
         setIsCustomCakeModalOpen,
+        customOrderNote,
+        openCustomOrder,
         lightboxItem,
         openLightbox,
         closeLightbox,

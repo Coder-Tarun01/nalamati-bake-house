@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..events import bump_catalog_version, catalog_version
+from ..events import bump_catalog_version, catalog_version, versions
 from ..media import remove_media_image
 from ..models import AdminUser, Category, Product
 from ..schemas import CatalogImportIn, CatalogOut, CategoryIn, MessageOut, ProductIn, ProductOut
@@ -75,26 +75,31 @@ def read_catalog_version() -> dict:
 
 @router.get("/catalog/stream")
 async def stream_catalog(request: Request) -> StreamingResponse:
-    """Server-Sent Events: fires `catalogue` whenever any admin edit is committed.
+    """Server-Sent Events: one connection pushing every content topic.
 
-    Every connected device (storefront tabs, other admin sessions) refetches the catalogue on the
-    event, so changes appear everywhere within about a second — no page reload needed.
+    Frames: `catalogue`, `gallery`, `testimonials`. Each connected device (storefront tabs, other
+    admin sessions) refetches only the topic it cares about, so changes appear everywhere within
+    about a second — no page reload needed.
     """
 
     async def event_source():
-        last_version = -1
+        seen: dict[str, int] = {topic: -1 for topic in versions()}
         seconds_since_heartbeat = 0
 
-        # First frame is immediate so a fresh client syncs as soon as it connects.
+        # First frames are immediate so a fresh client syncs as soon as it connects.
         while True:
             if await request.is_disconnected():
                 break
 
-            version, updated_at = catalog_version()
-            if version != last_version:
-                last_version = version
-                payload = json.dumps({"version": version, "updatedAt": updated_at})
-                yield f"event: catalogue\ndata: {payload}\n\n"
+            changed = False
+            for topic, (version, updated_at) in versions().items():
+                if version != seen[topic]:
+                    seen[topic] = version
+                    payload = json.dumps({"version": version, "updatedAt": updated_at})
+                    yield f"event: {topic}\ndata: {payload}\n\n"
+                    changed = True
+
+            if changed:
                 seconds_since_heartbeat = 0
             else:
                 seconds_since_heartbeat += 1

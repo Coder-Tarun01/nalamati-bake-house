@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Search, Sparkles, Plus, Check, Filter, ChevronDown } from 'lucide-react';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { CustomOrderButton } from './CustomOrderButton';
 import type { ProductItem } from '../types/bakery';
 import { useBakery } from '../context/BakeryContext';
 import { useCatalog } from '../admin/useCatalog';
@@ -65,6 +66,15 @@ export const Products: React.FC = () => {
             <span aria-hidden="true">🎂</span>
             Freshly baked &amp; delivered exclusively in Kakinada and surrounding areas.
           </p>
+
+          {/* Custom order call-to-action — the 2 kg+ / bespoke flow */}
+          <div className="mt-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border border-[#C89555]/40 bg-[#C89555]/10 px-4 py-3 text-left">
+            <p className="text-[11px] sm:text-xs text-[#3B2118]/80 leading-relaxed">
+              Need <strong>2 kg or more</strong>, a themed design or a custom flavour? Tell us your
+              requirements — we quote it personally on WhatsApp.
+            </p>
+            <CustomOrderButton label="Custom Order" size="sm" className="shrink-0" />
+          </div>
         </div>
 
         {/* Controls: Search and Dietary Toggles */}

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Check, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, MapPin, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { api, type ServiceArea } from './api';
+import { ExportImportButtons } from './ExportImportButtons';
+import { downloadJson, isRecord, listFrom, readJsonFile } from './importExport';
 import { useDialog } from '../components/dialogs/useDialog';
 
 interface AdminServiceAreasPanelProps {
@@ -19,6 +21,7 @@ export const AdminServiceAreasPanel: React.FC<AdminServiceAreasPanelProps> = ({ 
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [query, setQuery] = useState('');
 
   const refresh = async () => {
     try {
@@ -106,14 +109,94 @@ export const AdminServiceAreasPanel: React.FC<AdminServiceAreasPanelProps> = ({ 
 
   const activeCount = areas.filter((area) => area.isActive).length;
 
+  const handleExport = () => {
+    downloadJson('service-areas.json', {
+      serviceAreas: areas.map(({ locality, pincode, isActive }) => ({ locality, pincode, isActive })),
+    });
+    onToast('Service areas exported as service-areas.json.');
+  };
+
+  const handleImport = async (file: File) => {
+    try {
+      const list = listFrom(await readJsonFile(file), 'serviceAreas');
+      if (!list) {
+        onToast('That file has no "serviceAreas" array.');
+        return;
+      }
+
+      const existing = new Set(areas.map((area) => area.locality.toLowerCase()));
+      const rows: { locality: string; pincode: string; isActive: boolean }[] = [];
+      let invalid = 0;
+
+      for (const entry of list) {
+        if (!isRecord(entry)) {
+          invalid += 1;
+          continue;
+        }
+        const locality = String(entry.locality ?? '').trim();
+        const pincode = String(entry.pincode ?? '').trim();
+        if (locality.length < 2 || !/^\d{6}$/.test(pincode)) {
+          invalid += 1;
+          continue;
+        }
+        const key = locality.toLowerCase();
+        if (existing.has(key)) continue; // already in the list — keep the existing row
+        existing.add(key); // also de-duplicates rows inside the file
+        rows.push({ locality, pincode, isActive: entry.isActive !== false });
+      }
+
+      if (rows.length === 0) {
+        onToast(
+          invalid > 0
+            ? 'No valid rows in that file — each row needs a locality and a 6-digit pincode.'
+            : 'Every service area in that file already exists.'
+        );
+        return;
+      }
+
+      let added = 0;
+      let failed = 0;
+      for (const row of rows) {
+        try {
+          const created = await api.createServiceArea({
+            locality: row.locality,
+            pincode: row.pincode,
+          });
+          if (!row.isActive) await api.updateServiceArea(created.id, { isActive: false });
+          added += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+
+      onToast(
+        `Imported ${added} service area${added === 1 ? '' : 's'}${
+          failed > 0 ? `, ${failed} failed` : ''
+        }${invalid > 0 ? `, ${invalid} invalid` : ''}.`
+      );
+      await refresh();
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Could not import that file.');
+    }
+  };
+
+  // Filter the list as the owner types — matches the locality name or its pincode.
+  const term = query.trim().toLowerCase();
+  const filteredAreas = areas.filter(
+    (area) => term === '' || area.locality.toLowerCase().includes(term) || area.pincode.includes(term)
+  );
+
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="font-serif-heading text-xl font-bold text-[#3B2118]">Service Areas</h2>
-        <p className="text-xs text-[#3B2118]/60 max-w-xl">
-          Checkout asks every customer to search and pick their locality from this list — orders are
-          only accepted for an <strong>active</strong> area with its pincode.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <div>
+          <h2 className="font-serif-heading text-xl font-bold text-[#3B2118]">Service Areas</h2>
+          <p className="text-xs text-[#3B2118]/60 max-w-xl">
+            Checkout asks every customer to search and pick their locality from this list — orders are
+            only accepted for an <strong>active</strong> area with its pincode.
+          </p>
+        </div>
+        <ExportImportButtons onExport={handleExport} onImport={handleImport} />
       </div>
 
       {error !== '' && (
@@ -184,6 +267,31 @@ export const AdminServiceAreasPanel: React.FC<AdminServiceAreasPanelProps> = ({ 
         </p>
       </form>
 
+      <div className="relative">
+        <Search
+          className="w-4 h-4 text-[#3B2118]/40 absolute left-3.5 top-1/2 -translate-y-1/2"
+          aria-hidden="true"
+        />
+        <input
+          type="text"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search service areas by locality or pincode…"
+          aria-label="Search service areas"
+          className="w-full bg-white border border-[#EADCCB] rounded-full pl-10 pr-10 py-2.5 text-sm text-[#3B2118] placeholder:text-[#3B2118]/40 focus:outline-none focus:border-[#C89555] focus:ring-2 focus:ring-[#C89555]/20"
+        />
+        {query !== '' && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            aria-label="Clear search"
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#3B2118]/40 hover:text-[#751F2B] transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
       <div className="bg-white rounded-2xl border border-[#EADCCB] divide-y divide-[#EADCCB]/70">
         {areas.length === 0 && (
           <p className="px-4 py-10 text-center text-sm text-[#3B2118]/60">
@@ -194,11 +302,19 @@ export const AdminServiceAreasPanel: React.FC<AdminServiceAreasPanelProps> = ({ 
 
         {areas.length > 0 && (
           <p className="px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-[#3B2118]/50">
-            {activeCount} of {areas.length} service areas active
+            {term === ''
+              ? `${activeCount} of ${areas.length} service areas active`
+              : `${filteredAreas.length} of ${areas.length} shown · ${activeCount} active`}
           </p>
         )}
 
-        {areas.map((area) => (
+        {areas.length > 0 && filteredAreas.length === 0 && (
+          <p className="px-4 py-10 text-center text-sm text-[#3B2118]/60">
+            No service area matches “{query.trim()}”. Try a different spelling or pincode.
+          </p>
+        )}
+
+        {filteredAreas.map((area) => (
           <div key={area.id} className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3">
             <div className="flex items-start gap-2.5 flex-1 min-w-0">
               <div

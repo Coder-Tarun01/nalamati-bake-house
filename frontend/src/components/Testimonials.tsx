@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle, ChevronDown, MessageSquareQuote, Quote, Sparkles, Star } from 'lucide-react';
 import { api, type TestimonialRecord } from '../admin/api';
+import { subscribeLive } from '../admin/liveEvents';
 import { useBakery } from '../context/BakeryContext';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { CustomOrderButton } from './CustomOrderButton';
 import { buildWhatsAppUrl } from '../config/bakeryConfig';
 
 export const Testimonials: React.FC = () => {
@@ -13,27 +15,22 @@ export const Testimonials: React.FC = () => {
   const [isExpanded, setIsExpanded] = useState(false);
 
   // Reviews are real rows added from Admin → Testimonials; nothing is hard-coded.
+  const refresh = async () => {
+    try {
+      const list = await api.listTestimonials();
+      setItems(list);
+      setLoadError('');
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Could not load the reviews.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   useEffect(() => {
-    let active = true;
-
-    api
-      .listTestimonials()
-      .then((list) => {
-        if (!active) return;
-        setItems(list);
-        setLoadError('');
-      })
-      .catch((err) => {
-        if (!active) return;
-        setLoadError(err instanceof Error ? err.message : 'Could not load the reviews.');
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
+    void refresh();
+    // Live: the shared SSE stream (or a focus/poll revalidation) refetches on every open device.
+    return subscribeLive('testimonials', () => void refresh());
   }, []);
 
   // Ratings are derived from the real reviews, never typed in by hand.
@@ -208,6 +205,16 @@ export const Testimonials: React.FC = () => {
             )}
           </>
         )}
+
+        <div className="mt-10 rounded-3xl border border-[#C89555]/40 bg-[#C89555]/10 px-5 py-6 text-center">
+          <h3 className="font-serif-heading text-lg sm:text-xl font-bold text-[#3B2118]">
+            Ready to celebrate?
+          </h3>
+          <p className="mt-1 text-xs sm:text-sm text-[#3B2118]/75 leading-relaxed max-w-xl mx-auto">
+            Tell us your occasion, weight and design — we will quote your custom cake on WhatsApp.
+          </p>
+          <CustomOrderButton label="Request a Custom Cake" className="mt-4" />
+        </div>
       </div>
     </section>
   );

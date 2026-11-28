@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertCircle, ArrowLeft, CheckCircle2, MapPin, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
 import { WhatsAppIcon } from '../components/WhatsAppIcon';
 import { ServiceAreaPicker } from '../components/ServiceAreaPicker';
+import { CustomOrderButton } from '../components/CustomOrderButton';
 import { Breadcrumb } from '../components/Breadcrumb';
 import { useBakery } from '../context/BakeryContext';
 import { Link } from '../router/Router';
@@ -341,6 +342,19 @@ export const CheckoutPage = () => {
                       )}
                     </CheckoutField>
                   </div>
+                </div>
+
+                <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-[#C89555]/40 bg-[#C89555]/10 px-3.5 py-2.5">
+                  <p className="text-[11px] sm:text-xs text-[#3B2118]/80 leading-relaxed">
+                    Ordering a <strong>2 kg+ celebration cake</strong> or something fully custom?
+                    Those are quoted personally on WhatsApp.
+                  </p>
+                  <CustomOrderButton
+                    label="Custom order"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                  />
                 </div>
 
 <div className="mt-6 rounded-2xl border border-[#C89555]/40 bg-[#C89555]/10 p-4 sm:p-5">

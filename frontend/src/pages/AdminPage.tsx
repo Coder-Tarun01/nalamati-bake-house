@@ -90,7 +90,7 @@ export const AdminPage = () => {
             <BrandLogo
               alt={`${config.brandName} logo`}
               priority
-              className="w-16 h-16 sm:w-20 sm:h-20 mb-3"
+              className="w-16 h-16 sm:w-20 sm:h-20 mb-3 mx-auto"
             />
             <h1 className="font-serif-heading text-2xl font-bold text-[#3B2118]">Admin Panel</h1>
             <p className="text-xs text-[#3B2118]/60 mt-1">{config.brandName}</p>

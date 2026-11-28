@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { addCategory, deleteCategory, renameCategory } from './catalogStore';
 import { useCatalog } from './useCatalog';
+import { ExportImportButtons } from './ExportImportButtons';
+import { downloadJson, listFrom, readJsonFile } from './importExport';
 import { useDialog } from '../components/dialogs/useDialog';
 
 interface AdminCategoriesPanelProps {
@@ -56,14 +58,56 @@ export const AdminCategoriesPanel: React.FC<AdminCategoriesPanelProps> = ({ onTo
     onToast(result.ok ? 'Category deleted.' : result.error);
   };
 
+  const handleExport = () => {
+    downloadJson('categories.json', { categories });
+    onToast('Categories exported as categories.json.');
+  };
+
+  const handleImport = async (file: File) => {
+    try {
+      const list = listFrom(await readJsonFile(file), 'categories');
+      if (!list) {
+        onToast('That file has no "categories" array.');
+        return;
+      }
+
+      const existing = new Set(categories.map((name) => name.toLowerCase()));
+      const names = [...new Set(list.map((value) => String(value).trim()).filter(Boolean))].filter(
+        (name) => !existing.has(name.toLowerCase())
+      );
+
+      if (names.length === 0) {
+        onToast('Every category in that file already exists.');
+        return;
+      }
+
+      let added = 0;
+      let failed = 0;
+      for (const name of names) {
+        const result = await addCategory(name);
+        if (result.ok) added += 1;
+        else failed += 1;
+      }
+
+      onToast(
+        `Imported ${added} categor${added === 1 ? 'y' : 'ies'}${failed > 0 ? `, ${failed} skipped` : ''}.`
+      );
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Could not import that file.');
+    }
+  };
+
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="font-serif-heading text-xl font-bold text-[#3B2118]">Categories</h2>
-        <p className="text-xs text-[#3B2118]/60">
-          {categories.length} categor{categories.length === 1 ? 'y' : 'ies'} · renaming a category also
-          updates its cakes
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <div>
+          <h2 className="font-serif-heading text-xl font-bold text-[#3B2118]">Categories</h2>
+          <p className="text-xs text-[#3B2118]/60">
+            {categories.length} categor{categories.length === 1 ? 'y' : 'ies'} · renaming a category also
+            updates its cakes
+          </p>
+        </div>
+        <ExportImportButtons onExport={handleExport} onImport={handleImport} />
       </div>
 
       <form onSubmit={handleAdd} className="flex flex-col sm:flex-row gap-2">

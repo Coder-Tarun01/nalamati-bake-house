@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ImagePlus, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
-import { GALLERY_CATEGORIES, api, type GalleryImage } from './api';
+import { Check, ImagePlus, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { api, GALLERY_CATEGORIES, type GalleryImage } from './api';
+import { subscribeLive } from './liveEvents';
+import { ExportImportButtons } from './ExportImportButtons';
+import { downloadJson, isRecord, listFrom, readJsonFile } from './importExport';
 import { useDialog } from '../components/dialogs/useDialog';
 
 interface AdminGalleryPanelProps {
@@ -27,6 +30,7 @@ export const AdminGalleryPanel: React.FC<AdminGalleryPanelProps> = ({ onToast })
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [query, setQuery] = useState('');
 
   const refresh = async () => {
     try {
@@ -39,6 +43,8 @@ export const AdminGalleryPanel: React.FC<AdminGalleryPanelProps> = ({ onToast })
 
   useEffect(() => {
     void refresh();
+    // Keep other admin tabs/devices in sync after any gallery change.
+    return subscribeLive('gallery', () => void refresh());
   }, []);
 
   const resetForm = () => {
@@ -131,14 +137,116 @@ export const AdminGalleryPanel: React.FC<AdminGalleryPanelProps> = ({ onToast })
     }
   };
 
+  const handleExport = () => {
+    downloadJson('gallery.json', {
+      gallery: items.map(({ title, category, description, image, tags }) => ({
+        title,
+        category,
+        description,
+        image,
+        tags,
+      })),
+    });
+    onToast('Gallery exported as gallery.json.');
+  };
+
+  const handleImport = async (file: File) => {
+    try {
+      const list = listFrom(await readJsonFile(file), 'gallery');
+      if (!list) {
+        onToast('That file has no "gallery" array.');
+        return;
+      }
+
+      const existing = new Set(
+        items.map((item) => `${item.title.toLowerCase()}|${item.image}`)
+      );
+      const rows: {
+        title: string;
+        category: string;
+        description: string;
+        image: string;
+        tags: string[];
+      }[] = [];
+      let invalid = 0;
+
+      for (const entry of list) {
+        if (!isRecord(entry)) {
+          invalid += 1;
+          continue;
+        }
+        const title = String(entry.title ?? '').trim();
+        const image = String(entry.image ?? '').trim();
+        if (title.length < 2 || image === '') {
+          invalid += 1;
+          continue;
+        }
+        const key = `${title.toLowerCase()}|${image}`;
+        if (existing.has(key)) continue; // identical photo already in the gallery
+        existing.add(key);
+        rows.push({
+          title,
+          category: String(entry.category ?? 'Custom Cake Designs').trim() || 'Custom Cake Designs',
+          description: String(entry.description ?? '').trim(),
+          image,
+          tags: Array.isArray(entry.tags)
+            ? entry.tags.map((tag) => String(tag).trim()).filter(Boolean)
+            : [],
+        });
+      }
+
+      if (rows.length === 0) {
+        onToast(
+          invalid > 0
+            ? 'No valid rows in that file — each row needs a title and an image URL.'
+            : 'Every photo in that file already exists.'
+        );
+        return;
+      }
+
+      let added = 0;
+      let failed = 0;
+      for (const row of rows) {
+        try {
+          await api.createGalleryItem(row);
+          added += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+
+      onToast(
+        `Imported ${added} photo${added === 1 ? '' : 's'}${
+          failed > 0 ? `, ${failed} failed` : ''
+        }${invalid > 0 ? `, ${invalid} invalid` : ''}.`
+      );
+      await refresh();
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Could not import that file.');
+    }
+  };
+
+  // Filter the list as the owner types — matches title, category or any tag.
+  const term = query.trim().toLowerCase();
+  const filteredItems = items.filter(
+    (item) =>
+      term === '' ||
+      item.title.toLowerCase().includes(term) ||
+      item.category.toLowerCase().includes(term) ||
+      item.tags.some((tag) => tag.toLowerCase().includes(term))
+  );
+
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="font-serif-heading text-xl font-bold text-[#3B2118]">Gallery</h2>
-        <p className="text-xs text-[#3B2118]/60 max-w-xl">
-          Upload real photos of your cakes and bakes. The public gallery shows exactly this list —
-          nothing else. Images are stored in <code>backend/media/gallery</code>.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <div>
+          <h2 className="font-serif-heading text-xl font-bold text-[#3B2118]">Gallery</h2>
+          <p className="text-xs text-[#3B2118]/60 max-w-xl">
+            Upload real photos of your cakes and bakes. The public gallery shows exactly this list —
+            nothing else. Images are stored in <code>backend/media/gallery</code>.
+          </p>
+        </div>
+        <ExportImportButtons onExport={handleExport} onImport={handleImport} />
       </div>
 
       {error !== '' && (
@@ -268,6 +376,31 @@ export const AdminGalleryPanel: React.FC<AdminGalleryPanelProps> = ({ onToast })
 
 
 
+      <div className="relative">
+        <Search
+          className="w-4 h-4 text-[#3B2118]/40 absolute left-3.5 top-1/2 -translate-y-1/2"
+          aria-hidden="true"
+        />
+        <input
+          type="text"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search photos by title, category or tag…"
+          aria-label="Search gallery photos"
+          className="w-full bg-white border border-[#EADCCB] rounded-full pl-10 pr-10 py-2.5 text-sm text-[#3B2118] placeholder:text-[#3B2118]/40 focus:outline-none focus:border-[#C89555] focus:ring-2 focus:ring-[#C89555]/20"
+        />
+        {query !== '' && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            aria-label="Clear search"
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#3B2118]/40 hover:text-[#751F2B] transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
       <div className="bg-white rounded-2xl border border-[#EADCCB] divide-y divide-[#EADCCB]/70">
         {items.length === 0 && (
           <p className="px-4 py-10 text-center text-sm text-[#3B2118]/60">
@@ -275,7 +408,13 @@ export const AdminGalleryPanel: React.FC<AdminGalleryPanelProps> = ({ onToast })
           </p>
         )}
 
-        {items.map((item) => (
+        {items.length > 0 && filteredItems.length === 0 && (
+          <p className="px-4 py-10 text-center text-sm text-[#3B2118]/60">
+            No photo matches “{query.trim()}”. Try a different title, category or tag.
+          </p>
+        )}
+
+        {filteredItems.map((item) => (
           <div key={item.id} className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3">
             <div className="flex items-center gap-3 flex-1 min-w-0">
               {item.image ? (

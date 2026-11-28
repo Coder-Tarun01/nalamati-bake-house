@@ -11,12 +11,18 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..events import bump
 from ..media import GALLERY_IMAGE_SUBDIR, remove_media_image
 from ..models import AdminUser, GalleryItem
 from ..schemas import GalleryItemIn, GalleryItemOut
 from ..security import get_current_admin
 
 router = APIRouter(prefix="/api/gallery", tags=["gallery"])
+
+def _commit(db: Session) -> None:
+    """Persists the change and pushes an SSE `gallery` frame to every open device."""
+    db.commit()
+    bump("gallery")
 
 
 def _get_item(db: Session, item_id: str) -> GalleryItem:
@@ -53,7 +59,7 @@ def create_gallery_item(
         position=next_position,
     )
     db.add(item)
-    db.commit()
+    _commit(db)
     db.refresh(item)
     return GalleryItemOut.model_validate(item)
 
@@ -74,7 +80,7 @@ def update_gallery_item(
     item.image = payload.image.strip()
     item.tags = [tag.strip() for tag in payload.tags if tag.strip()]
 
-    db.commit()
+    _commit(db)
     db.refresh(item)
 
     # Replacing the photo leaves the old upload orphaned — clean it up.
@@ -93,6 +99,6 @@ def delete_gallery_item(
     item = _get_item(db, item_id)
     image = item.image
     db.delete(item)
-    db.commit()
+    _commit(db)
     remove_media_image(image, GALLERY_IMAGE_SUBDIR)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

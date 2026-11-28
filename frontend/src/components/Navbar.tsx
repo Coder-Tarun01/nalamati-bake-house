@@ -73,12 +73,12 @@ export const Navbar: React.FC = () => {
             isScrolled ? 'py-2.5 sm:py-3' : 'py-3 sm:py-4 md:py-5'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 sm:gap-4 lg:gap-6">
+          <div className="flex items-center justify-between gap-2 sm:gap-4 xl:grid xl:grid-cols-[1fr_auto_1fr] xl:items-center xl:gap-4">
             
             {/* Brand Logo & Title */}
             <Link
               to="/"
-              className="flex items-center gap-2 sm:gap-3 group text-left min-w-0 flex-1 lg:flex-none"
+              className="flex items-center gap-2 sm:gap-3 group text-left min-w-0 xl:justify-self-start"
             >
               <BrandLogo
                 alt={`${config.brandName} logo`}
@@ -97,15 +97,15 @@ export const Navbar: React.FC = () => {
               </div>
             </Link>
 
-            {/* Desktop Navigation Links */}
-            <nav className="hidden lg:flex items-center gap-1 xl:gap-2 2xl:gap-3">
+            {/* Desktop Navigation Links — centred, with equal space on both sides */}
+            <nav className="hidden xl:flex items-center justify-center gap-0.5 2xl:gap-1.5">
               {navLinks.map((link) => {
                 const isActive = path === link.path;
                 return (
                   <Link
                     key={link.label}
                     to={link.path}
-                    className={`whitespace-nowrap px-2.5 xl:px-3.5 py-1.5 rounded-full text-xs xl:text-sm font-semibold tracking-wide transition-all duration-200 relative ${
+                    className={`whitespace-nowrap px-2.5 xl:px-3 py-1.5 rounded-full text-xs xl:text-sm font-semibold tracking-wide transition-all duration-200 relative ${
                       isActive
                         ? isChoc
                           ? 'text-[#26140D] font-bold bg-[#C89555] shadow-xs'
@@ -125,7 +125,7 @@ export const Navbar: React.FC = () => {
             </nav>
 
             {/* Right Action Icons & Buttons */}
-            <div className="flex items-center gap-1.5 sm:gap-2 xl:gap-2.5 shrink-0">
+            <div className="flex items-center justify-end gap-1.5 sm:gap-2 xl:gap-2.5 shrink-0 xl:justify-self-end">
               {/* Phone Symbol Quick Call Icon */}
               <a
                 href={`tel:${config.phoneNumberRaw}`}
@@ -203,7 +203,7 @@ export const Navbar: React.FC = () => {
               {/* Mobile menu toggle button */}
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className={`lg:hidden p-2 rounded-full transition-colors shrink-0 ${
+                className={`xl:hidden p-2 rounded-full transition-colors shrink-0 ${
                   isChoc ? 'text-[#FFF8EF] hover:bg-white/10' : 'text-[#3B2118] hover:bg-[#EADCCB]/40'
                 }`}
                 aria-label="Toggle navigation menu"
@@ -216,7 +216,7 @@ export const Navbar: React.FC = () => {
 
         {/* Mobile Full-Screen Dropdown Menu Overlay */}
         {mobileMenuOpen && (
-          <div className="fixed inset-x-0 top-[104px] sm:top-[116px] md:top-[124px] bottom-0 bg-black/60 backdrop-blur-xs z-50 lg:hidden overflow-y-auto">
+          <div className="fixed inset-x-0 top-[104px] sm:top-[116px] md:top-[124px] bottom-0 bg-black/60 backdrop-blur-xs z-50 xl:hidden overflow-y-auto">
             <div className={`border-b px-5 pt-4 pb-8 shadow-2xl max-h-[85vh] overflow-y-auto animate-in slide-in-from-top-2 duration-200 ${
               isChoc ? 'bg-[#26140D] border-[#C89555]/30' : 'bg-[#FFF8EF] border-[#EADCCB]'
             }`}>

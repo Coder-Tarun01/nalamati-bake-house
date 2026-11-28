@@ -1,6 +1,7 @@
 import { productsData } from '../data/productsData';
 import type { ProductItem } from '../types/bakery';
 import { api, catalogStreamUrl, type CatalogResponse, type ProductInput } from './api';
+import { emitLive } from './liveEvents';
 
 /**
  * Catalogue store shared by the storefront and the admin panel.
@@ -105,10 +106,11 @@ function scheduleRefresh(): void {
 }
 
 /**
- * Starts live catalogue syncing and returns a cleanup function.
+ * Starts live content syncing and returns a cleanup function.
  *
- * - `GET /api/catalog/stream` (SSE) pushes an event on every committed admin edit, so all open
- *   storefront/admin tabs update within ~1s.
+ * - `GET /api/catalog/stream` (SSE) pushes a frame per topic (`catalogue`, `gallery`,
+ *   `testimonials`) on every committed admin edit, so all open storefront/admin tabs update within
+ *   ~1s. One connection per tab serves all three topics.
  * - Focus / tab-visible revalidates (covers phones waking up, or blocked SSE).
  * - A 20s poll is a last-resort safety net behind a proxy that strips event streams.
  */
@@ -120,18 +122,37 @@ export function startCatalogSync(): () => void {
 
   if ('EventSource' in window) {
     eventSource = new EventSource(catalogStreamUrl());
-    eventSource.addEventListener('catalogue', () => scheduleRefresh());
+    eventSource.addEventListener('catalogue', () => {
+      scheduleRefresh();
+      emitLive('catalogue');
+    });
+    // Gallery + testimonials ride the same connection — pages simply refetch their own list.
+    eventSource.addEventListener('gallery', () => emitLive('gallery'));
+    eventSource.addEventListener('testimonials', () => emitLive('testimonials'));
     // Errors need no handling: EventSource retries on its own and the poll covers the gap.
   }
 
-  const onVisible = () => {
-    if (document.visibilityState === 'visible') scheduleRefresh();
+  const revalidateContent = () => {
+    emitLive('gallery');
+    emitLive('testimonials');
   };
-  const onFocus = () => scheduleRefresh();
+
+  const onVisible = () => {
+    if (document.visibilityState !== 'visible') return;
+    scheduleRefresh();
+    revalidateContent();
+  };
+  const onFocus = () => {
+    scheduleRefresh();
+    revalidateContent();
+  };
 
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('focus', onFocus);
-  const pollId = window.setInterval(() => scheduleRefresh(), 20_000);
+  const pollId = window.setInterval(() => {
+    scheduleRefresh();
+    revalidateContent();
+  }, 20_000);
 
   return () => {
     syncStarted = false;

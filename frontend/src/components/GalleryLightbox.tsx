@@ -5,7 +5,7 @@ import { useBakery } from '../context/BakeryContext';
 import { buildWhatsAppUrl } from '../config/bakeryConfig';
 
 export const GalleryLightbox: React.FC = () => {
-  const { lightboxItem, closeLightbox, config } = useBakery();
+  const { lightboxItem, closeLightbox, openCustomOrder, config } = useBakery();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -95,7 +95,21 @@ Photo link: ${lightboxItem.image}`
             <p className="text-xs text-[#3B2118]/70">
               Want this exact design or a custom variation for your celebration?
             </p>
-            
+
+            <button
+              type="button"
+              onClick={() => {
+                closeLightbox();
+                openCustomOrder(
+                  `I like the "${lightboxItem.title}" design (${lightboxItem.category}). Can we make something similar for my celebration?`
+                );
+              }}
+              className="w-full bg-[#C89555] hover:bg-[#DBA76A] text-[#26140D] py-3 rounded-full font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>Request a Custom Version</span>
+            </button>
+
             <a
               href={inquiryWhatsAppUrl}
               target="_blank"

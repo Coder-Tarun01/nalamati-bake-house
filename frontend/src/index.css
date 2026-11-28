@@ -275,6 +275,31 @@ html.theme-chocolate textarea {
   border-color: rgba(200, 149, 85, 0.35) !important;
 }
 
+/* Native widgets (select arrow, date-picker icon, option list, scrollbars) must render in dark
+   mode; otherwise the browser paints a dark arrow on the near-black field — invisible. */
+html.theme-chocolate input,
+html.theme-chocolate select,
+html.theme-chocolate textarea {
+  color-scheme: dark;
+}
+
+/* Explicit caramel chevron for every dropdown, so the affordance is always visible. */
+html.theme-chocolate select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E5A866' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  background-size: 0.75rem;
+}
+
+/* Keyboard-highlighted option in the custom locality listbox (arrow-key navigation). */
+html.theme-chocolate [role="option"][data-active="true"] {
+  background-color: rgba(200, 149, 85, 0.22) !important;
+  color: #FFF8EF !important;
+}
+
 html.theme-chocolate input::placeholder,
 html.theme-chocolate textarea::placeholder {
   color: rgba(255, 248, 239, 0.45) !important;

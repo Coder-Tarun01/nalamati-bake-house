@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Camera, ChevronDown, Sparkles, ZoomIn } from 'lucide-react';
 import { api, type GalleryImage } from '../admin/api';
+import { subscribeLive } from '../admin/liveEvents';
 import type { GalleryItem } from '../types/bakery';
 import { useBakery } from '../context/BakeryContext';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { CustomOrderButton } from './CustomOrderButton';
 import { buildWhatsAppUrl } from '../config/bakeryConfig';
 
 const toLightboxItem = (item: GalleryImage): GalleryItem => ({
@@ -24,27 +26,22 @@ export const Gallery: React.FC = () => {
   const [isExpanded, setIsExpanded] = useState(false);
 
   // Photos live in the database and are uploaded from Admin → Gallery. Nothing is hard-coded.
+  const refresh = async () => {
+    try {
+      const list = await api.listGallery();
+      setItems(list);
+      setLoadError('');
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Could not load the gallery.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   useEffect(() => {
-    let active = true;
-
-    api
-      .listGallery()
-      .then((list) => {
-        if (!active) return;
-        setItems(list);
-        setLoadError('');
-      })
-      .catch((err) => {
-        if (!active) return;
-        setLoadError(err instanceof Error ? err.message : 'Could not load the gallery.');
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
+    void refresh();
+    // Live: the shared SSE stream (or a focus/poll revalidation) refetches on every open device.
+    return subscribeLive('gallery', () => void refresh());
   }, []);
 
   // Only advertise filters that actually have photos behind them.
@@ -188,7 +185,18 @@ export const Gallery: React.FC = () => {
               </div>
             )}
 
-            <div className="mt-12 text-center">
+            <div className="mt-10 sm:mt-12 rounded-3xl border border-[#C89555]/40 bg-[#C89555]/10 px-5 py-6 text-center">
+              <h3 className="font-serif-heading text-lg sm:text-xl font-bold text-[#3B2118]">
+                Saw a design you love?
+              </h3>
+              <p className="mt-1 text-xs sm:text-sm text-[#3B2118]/75 leading-relaxed max-w-xl mx-auto">
+                Tell us the occasion, weight and design you have in mind — we will quote a custom
+                version on WhatsApp.
+              </p>
+              <CustomOrderButton label="Request a Custom Cake" className="mt-4" />
+            </div>
+
+            <div className="mt-10 text-center">
               <p className="text-xs text-[#3B2118]/60 italic">
                 *Every photo above is one of our own bakes, uploaded by our team.
               </p>

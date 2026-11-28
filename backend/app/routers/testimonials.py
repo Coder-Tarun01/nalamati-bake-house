@@ -11,11 +11,17 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..events import bump
 from ..models import AdminUser, Testimonial
 from ..schemas import TestimonialIn, TestimonialOut
 from ..security import get_current_admin
 
 router = APIRouter(prefix="/api/testimonials", tags=["testimonials"])
+
+def _commit(db: Session) -> None:
+    """Persists the change and pushes an SSE `testimonials` frame to every open device."""
+    db.commit()
+    bump("testimonials")
 
 
 def _get_item(db: Session, item_id: str) -> Testimonial:
@@ -56,7 +62,7 @@ def create_testimonial(
         position=next_position,
     )
     db.add(item)
-    db.commit()
+    _commit(db)
     db.refresh(item)
     return TestimonialOut.model_validate(item)
 
@@ -78,7 +84,7 @@ def update_testimonial(
     item.date_label = payload.date_label.strip()
     item.is_verified = payload.is_verified
 
-    db.commit()
+    _commit(db)
     db.refresh(item)
     return TestimonialOut.model_validate(item)
 
@@ -90,5 +96,5 @@ def delete_testimonial(
     _: AdminUser = Depends(get_current_admin),
 ) -> Response:
     db.delete(_get_item(db, item_id))
-    db.commit()
+    _commit(db)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

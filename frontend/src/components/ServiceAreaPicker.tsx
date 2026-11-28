@@ -35,6 +35,7 @@ export const ServiceAreaPicker: React.FC<ServiceAreaPickerProps> = ({
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
 
   const results = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -44,6 +45,17 @@ export const ServiceAreaPicker: React.FC<ServiceAreaPickerProps> = ({
         area.locality.toLowerCase().includes(term) || area.pincode.toLowerCase().includes(term)
     );
   }, [areas, query]);
+
+  // Keep the highlight inside the (filtered) list at all times — a stale index would make the
+  // arrow keys look dead and Enter would do nothing.
+  const activeIndex = results.length === 0 ? -1 : Math.min(Math.max(highlighted, 0), results.length - 1);
+
+  // Opening always highlights the current selection, otherwise the first row.
+  const openMenu = () => {
+    const selectedIndex = results.findIndex((area) => String(area.id) === value);
+    setHighlighted(selectedIndex >= 0 ? selectedIndex : 0);
+    setOpen(true);
+  };
 
   // Close the menu when clicking anywhere outside the combobox.
   useEffect(() => {
@@ -60,6 +72,13 @@ export const ServiceAreaPicker: React.FC<ServiceAreaPickerProps> = ({
     return () => document.removeEventListener('mousedown', handlePointerDown);
   }, [open]);
 
+  // Arrow keys move the highlight — keep the highlighted row visible inside the scrollable list.
+  useEffect(() => {
+    if (!open || activeIndex < 0) return;
+    const node = listRef.current?.querySelector<HTMLElement>(`[data-index="${activeIndex}"]`);
+    node?.scrollIntoView({ block: 'nearest' });
+  }, [open, activeIndex]);
+
   const pick = (area: ServiceArea) => {
     onChange(String(area.id));
     setQuery('');
@@ -71,20 +90,32 @@ export const ServiceAreaPicker: React.FC<ServiceAreaPickerProps> = ({
 
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
+
       if (!open) {
-        setOpen(true);
+        openMenu();
         return;
       }
       if (results.length === 0) return;
+
       const delta = event.key === 'ArrowDown' ? 1 : -1;
-      setHighlighted((current) => (current + delta + results.length) % results.length);
+      const start = activeIndex < 0 ? 0 : activeIndex;
+      setHighlighted((start + delta + results.length) % results.length);
+      return;
+    }
+
+    if (event.key === 'Home' || event.key === 'End') {
+      if (!open || results.length === 0) return;
+      event.preventDefault();
+      setHighlighted(event.key === 'Home' ? 0 : results.length - 1);
       return;
     }
 
     if (event.key === 'Enter') {
-      if (open && results[highlighted]) {
-        event.preventDefault();
-        pick(results[highlighted]);
+      event.preventDefault();
+      if (!open) {
+        openMenu();
+      } else if (activeIndex >= 0) {
+        pick(results[activeIndex]);
       }
       return;
     }
@@ -104,7 +135,7 @@ export const ServiceAreaPicker: React.FC<ServiceAreaPickerProps> = ({
   const inputValue = open ? query : selected ? serviceAreaLabel(selected) : '';
   const listId = `${inputId}-listbox`;
   const activeOptionId =
-    open && results[highlighted] ? `${inputId}-option-${results[highlighted].id}` : undefined;
+    open && activeIndex >= 0 ? `${inputId}-option-${results[activeIndex].id}` : undefined;
 
   return (
     <div className="relative" ref={containerRef}>
@@ -126,14 +157,8 @@ export const ServiceAreaPicker: React.FC<ServiceAreaPickerProps> = ({
           disabled={disabled}
           value={inputValue}
           placeholder={placeholder}
-          onFocus={() => {
-            setOpen(true);
-            setHighlighted(0);
-          }}
-          onClick={() => {
-            setOpen(true);
-            setHighlighted(0);
-          }}
+          onFocus={openMenu}
+          onClick={openMenu}
           onChange={(event) => {
             const next = event.target.value;
             setQuery(next);
@@ -160,6 +185,7 @@ export const ServiceAreaPicker: React.FC<ServiceAreaPickerProps> = ({
           id={listId}
           role="listbox"
           aria-label="Delivery localities"
+          ref={listRef}
           className="absolute z-30 mt-1.5 w-full max-h-64 overflow-y-auto bg-white border border-[#EADCCB] rounded-xl shadow-lg divide-y divide-[#EADCCB]/50"
         >
           {results.length === 0 && (
@@ -176,12 +202,14 @@ export const ServiceAreaPicker: React.FC<ServiceAreaPickerProps> = ({
                   type="button"
                   id={`${inputId}-option-${area.id}`}
                   role="option"
+                  data-index={index}
+                  data-active={index === activeIndex}
                   aria-selected={isSelected}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => pick(area)}
                   onMouseEnter={() => setHighlighted(index)}
                   className={`w-full text-left px-4 py-2.5 text-sm flex items-center justify-between gap-3 ${
-                    index === highlighted ? 'bg-[#FFF8EF]' : 'bg-white'
+                    index === activeIndex ? 'bg-[#FFF8EF]' : 'bg-white'
                   } ${isSelected ? 'font-bold text-[#751F2B]' : 'text-[#3B2118]'}`}
                 >
                   <span className="truncate">{serviceAreaLabel(area)}</span>

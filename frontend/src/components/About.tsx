@@ -2,6 +2,7 @@ import React from 'react';
 import { Sparkles, Utensils, CheckCircle2, HeartHandshake, ShieldCheck } from 'lucide-react';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { useBakery } from '../context/BakeryContext';
+import { CustomOrderButton } from './CustomOrderButton';
 import { buildWhatsAppUrl } from '../config/bakeryConfig';
 import { Link } from '../router/Router';
 
@@ -150,6 +151,7 @@ export const About: React.FC = () => {
 
             {/* Action Buttons */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <CustomOrderButton label="Custom Cake Order" className="min-h-[44px]" />
               <a
                 href={directWhatsAppUrl}
                 target="_blank"

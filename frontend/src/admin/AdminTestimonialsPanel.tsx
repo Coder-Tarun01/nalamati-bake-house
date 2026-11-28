@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
+import { Check, Pencil, Plus, Search, Star, Trash2, X } from 'lucide-react';
 import { api, type TestimonialRecord } from './api';
+import { subscribeLive } from './liveEvents';
+import { ExportImportButtons } from './ExportImportButtons';
+import { downloadJson, isRecord, listFrom, readJsonFile } from './importExport';
 import { useDialog } from '../components/dialogs/useDialog';
 
 interface AdminTestimonialsPanelProps {
@@ -28,6 +31,7 @@ export const AdminTestimonialsPanel: React.FC<AdminTestimonialsPanelProps> = ({ 
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [query, setQuery] = useState('');
 
   const refresh = async () => {
     try {
@@ -40,6 +44,8 @@ export const AdminTestimonialsPanel: React.FC<AdminTestimonialsPanelProps> = ({ 
 
   useEffect(() => {
     void refresh();
+    // Keep other admin tabs/devices in sync after any review change.
+    return subscribeLive('testimonials', () => void refresh());
   }, []);
 
   const resetForm = () => {
@@ -120,14 +126,124 @@ export const AdminTestimonialsPanel: React.FC<AdminTestimonialsPanelProps> = ({ 
     }
   };
 
+  const handleExport = () => {
+    downloadJson('testimonials.json', {
+      testimonials: items.map(
+        ({ customerName, location, occasion, rating, review, dateLabel, isVerified }) => ({
+          customerName,
+          location,
+          occasion,
+          rating,
+          review,
+          dateLabel,
+          isVerified,
+        })
+      ),
+    });
+    onToast('Testimonials exported as testimonials.json.');
+  };
+
+  const handleImport = async (file: File) => {
+    try {
+      const list = listFrom(await readJsonFile(file), 'testimonials');
+      if (!list) {
+        onToast('That file has no "testimonials" array.');
+        return;
+      }
+
+      const existing = new Set(
+        items.map((item) => `${item.customerName.toLowerCase()}|${item.review.toLowerCase()}`)
+      );
+      const rows: {
+        customerName: string;
+        location: string;
+        occasion: string;
+        rating: number;
+        review: string;
+        dateLabel: string;
+        isVerified: boolean;
+      }[] = [];
+      let invalid = 0;
+
+      for (const entry of list) {
+        if (!isRecord(entry)) {
+          invalid += 1;
+          continue;
+        }
+        const customerName = String(entry.customerName ?? '').trim();
+        const review = String(entry.review ?? '').trim();
+        if (customerName.length < 2 || review.length < 10) {
+          invalid += 1;
+          continue;
+        }
+        const key = `${customerName.toLowerCase()}|${review.toLowerCase()}`;
+        if (existing.has(key)) continue; // same review already published
+        existing.add(key);
+        const rating = Number(entry.rating);
+        rows.push({
+          customerName,
+          location: String(entry.location ?? '').trim(),
+          occasion: String(entry.occasion ?? '').trim(),
+          rating: Number.isFinite(rating) ? Math.min(5, Math.max(1, Math.round(rating))) : 5,
+          review,
+          dateLabel: String(entry.dateLabel ?? '').trim(),
+          isVerified: entry.isVerified !== false,
+        });
+      }
+
+      if (rows.length === 0) {
+        onToast(
+          invalid > 0
+            ? 'No valid rows in that file — each row needs a customer name and a review of at least 10 characters.'
+            : 'Every review in that file already exists.'
+        );
+        return;
+      }
+
+      let added = 0;
+      let failed = 0;
+      for (const row of rows) {
+        try {
+          await api.createTestimonial(row);
+          added += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+
+      onToast(
+        `Imported ${added} review${added === 1 ? '' : 's'}${
+          failed > 0 ? `, ${failed} failed` : ''
+        }${invalid > 0 ? `, ${invalid} invalid` : ''}.`
+      );
+      await refresh();
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Could not import that file.');
+    }
+  };
+
+  // Filter the list as the owner types — matches the name, locality, occasion or review text.
+  const term = query.trim().toLowerCase();
+  const filteredItems = items.filter(
+    (item) =>
+      term === '' ||
+      item.customerName.toLowerCase().includes(term) ||
+      item.location.toLowerCase().includes(term) ||
+      item.occasion.toLowerCase().includes(term) ||
+      item.review.toLowerCase().includes(term)
+  );
+
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="font-serif-heading text-xl font-bold text-[#3B2118]">Testimonials</h2>
-        <p className="text-xs text-[#3B2118]/60 max-w-xl">
-          Publish only reviews you actually received. The average rating and review count on the
-          site are calculated from this list.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <div>
+          <h2 className="font-serif-heading text-xl font-bold text-[#3B2118]">Testimonials</h2>
+          <p className="text-xs text-[#3B2118]/60 max-w-xl">
+            Publish only reviews you actually received. The average rating and review count on the
+            site are calculated from this list.
+          </p>
+        </div>
+        <ExportImportButtons onExport={handleExport} onImport={handleImport} />
       </div>
 
       {error !== '' && (
@@ -261,6 +377,31 @@ export const AdminTestimonialsPanel: React.FC<AdminTestimonialsPanelProps> = ({ 
       </form>
 
 
+      <div className="relative">
+        <Search
+          className="w-4 h-4 text-[#3B2118]/40 absolute left-3.5 top-1/2 -translate-y-1/2"
+          aria-hidden="true"
+        />
+        <input
+          type="text"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search reviews by name, locality, occasion or text…"
+          aria-label="Search testimonials"
+          className="w-full bg-white border border-[#EADCCB] rounded-full pl-10 pr-10 py-2.5 text-sm text-[#3B2118] placeholder:text-[#3B2118]/40 focus:outline-none focus:border-[#C89555] focus:ring-2 focus:ring-[#C89555]/20"
+        />
+        {query !== '' && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            aria-label="Clear search"
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#3B2118]/40 hover:text-[#751F2B] transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
       <div className="bg-white rounded-2xl border border-[#EADCCB] divide-y divide-[#EADCCB]/70">
         {items.length === 0 && (
           <p className="px-4 py-10 text-center text-sm text-[#3B2118]/60">
@@ -269,7 +410,13 @@ export const AdminTestimonialsPanel: React.FC<AdminTestimonialsPanelProps> = ({ 
           </p>
         )}
 
-        {items.map((item) => (
+        {items.length > 0 && filteredItems.length === 0 && (
+          <p className="px-4 py-10 text-center text-sm text-[#3B2118]/60">
+            No review matches “{query.trim()}”. Try a different name or locality.
+          </p>
+        )}
+
+        {filteredItems.map((item) => (
           <div key={item.id} className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5">

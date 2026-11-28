@@ -291,6 +291,13 @@ The storefront renders from `GET /api/catalog` (falling back to the bundled
 `frontend/src/data/productsData.ts` if the API is unreachable), so catalogue edits made in the admin
 panel are visible to every visitor, not just the browser that made them.
 
+**Live updates:** `GET /api/catalog/stream` is a Server-Sent Events endpoint that pushes one frame
+per topic — `catalogue`, `gallery`, `testimonials` — within about a second of any committed admin
+edit. Every open tab holds a **single** EventSource and refetches only the topic it is showing, so
+menu, gallery and testimonial changes appear on all devices (phones included) without a reload.
+Focus/visibility changes revalidate too, and a 20 s poll is the safety net behind proxies that strip
+event streams.
+
 ---
 
 ## 🐘 Backend (FastAPI + PostgreSQL)
@@ -301,6 +308,8 @@ panel are visible to every visitor, not just the browser that made them.
 | --- | --- | --- | --- |
 | `GET` | `/api/health` | — | Health check (used by Docker) |
 | `GET` | `/api/catalog` | — | Products + categories for the storefront |
+| `GET` | `/api/catalog/stream` | — | SSE: pushes `catalogue` / `gallery` / `testimonials` frames on every admin edit |
+| `GET` | `/api/catalog/version` | — | Cheap polling fallback for the catalogue counter |
 | `POST` | `/api/auth/login` | — | OAuth2 password form → JWT access token |
 | `GET` | `/api/auth/me` | ✅ | Current admin account |
 | `POST` | `/api/auth/change-password` | ✅ | Change password (requires the current one) |
@@ -446,7 +455,10 @@ A private catalogue manager shipped with the site:
 * **Security** — change the password (requires the current one); a forgotten password is reset
   server-side via the `ADMIN_*` environment variables.
 * **Export / Import / Reset** — download the catalogue as `catalog.json`, restore from a file, or
-  return to the data shipped in `backend/app/seed/catalog.json`.
+  return to the data shipped in `backend/app/seed/catalog.json`. The **Categories**, **Service
+  Areas**, **Gallery** and **Testimonials** tabs each have their own **Export / Import** too
+  (`categories.json`, `service-areas.json`, `gallery.json`, `testimonials.json`). Those imports are
+  additive: new rows are created, existing ones are kept, and invalid rows are reported in the toast.
 * **Confirmations** — destructive actions (delete product / category / delivery area, catalogue
   reset) use the in-app dialog from `frontend/src/components/dialogs/` instead of the browser's
   grey `window.confirm()` box. Use it anywhere else with:

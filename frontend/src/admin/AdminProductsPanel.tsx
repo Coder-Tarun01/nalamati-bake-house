@@ -15,17 +15,27 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({ currency
   const { products, categories } = useCatalog();
   const { confirm } = useDialog();
   const [query, setQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [editing, setEditing] = useState<ProductItem | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const term = query.trim().toLowerCase();
-  const filtered = products.filter(
-    (product) =>
+  // Guard against a category that was renamed/deleted while the filter was selected.
+  const activeCategory =
+    categoryFilter !== 'all' && categories.includes(categoryFilter) ? categoryFilter : 'all';
+  const filtered = products.filter((product) => {
+    const matchesCategory = activeCategory === 'all' || product.category === activeCategory;
+    const matchesTerm =
       term === '' ||
       product.name.toLowerCase().includes(term) ||
-      product.category.toLowerCase().includes(term)
-  );
+      product.category.toLowerCase().includes(term);
+    return matchesCategory && matchesTerm;
+  });
+
+  /** Number of cakes in a given category — shown next to each filter chip. */
+  const countForCategory = (category: string) =>
+    products.filter((product) => product.category === category).length;
 
   const openNew = () => {
     setEditing(null);
@@ -103,7 +113,9 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({ currency
         <div>
           <h2 className="font-serif-heading text-xl font-bold text-[#3B2118]">Products</h2>
           <p className="text-xs text-[#3B2118]/60">
-            {products.length} item{products.length === 1 ? '' : 's'} in the catalogue
+            {filtered.length === products.length
+              ? `${products.length} item${products.length === 1 ? '' : 's'} in the catalogue`
+              : `${filtered.length} of ${products.length} items shown`}
           </p>
         </div>
         <button
@@ -114,6 +126,40 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({ currency
           <Plus className="w-4 h-4" />
           Add product
         </button>
+      </div>
+
+      {/* Category filter — Cool Cakes / Normal Cakes (plus any category added later) */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-[#3B2118]/50 mr-1">
+          Category:
+        </span>
+        <button
+          type="button"
+          onClick={() => setCategoryFilter('all')}
+          aria-pressed={activeCategory === 'all'}
+          className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+            activeCategory === 'all'
+              ? 'bg-[#3B2118] text-white border-[#3B2118]'
+              : 'bg-white text-[#3B2118] border-[#EADCCB] hover:border-[#C89555]'
+          }`}
+        >
+          All ({products.length})
+        </button>
+        {categories.map((category) => (
+          <button
+            key={category}
+            type="button"
+            onClick={() => setCategoryFilter(category)}
+            aria-pressed={activeCategory === category}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+              activeCategory === category
+                ? 'bg-[#3B2118] text-white border-[#3B2118]'
+                : 'bg-white text-[#3B2118] border-[#EADCCB] hover:border-[#C89555]'
+            }`}
+          >
+            {category} ({countForCategory(category)})
+          </button>
+        ))}
       </div>
 
       <div className="flex flex-col sm:flex-row gap-2">
@@ -237,7 +283,11 @@ export const AdminProductsPanel: React.FC<AdminProductsPanelProps> = ({ currency
         </div>
 
         {filtered.length === 0 && (
-          <p className="px-4 py-10 text-center text-sm text-[#3B2118]/60">No products match your search.</p>
+          <p className="px-4 py-10 text-center text-sm text-[#3B2118]/60">
+            {term !== ''
+              ? `No products match “${query.trim()}”${activeCategory === 'all' ? '' : ` in ${activeCategory}`}.`
+              : `No products in ${activeCategory} yet.`}
+          </p>
         )}
       </div>
 

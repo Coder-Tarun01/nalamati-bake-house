@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Sparkles } from 'lucide-react';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { useBakery } from '../context/BakeryContext';
+import { useDialog } from './dialogs/useDialog';
 import { buildWhatsAppUrl } from '../config/bakeryConfig';
 import { isChocolateFlavour } from '../utils/pricing';
 
@@ -36,7 +37,14 @@ const FLAVOURS = [
 ];
 
 export const CustomCakeModal: React.FC = () => {
-  const { isCustomCakeModalOpen, setIsCustomCakeModalOpen, config, showToast } = useBakery();
+  const {
+    isCustomCakeModalOpen,
+    setIsCustomCakeModalOpen,
+    customOrderNote,
+    config,
+    showToast,
+  } = useBakery();
+  const { confirm } = useDialog();
 
   const [occasion, setOccasion] = useState(OCCASIONS[0]);
   const [servings, setServings] = useState(WEIGHTS[0]);
@@ -52,6 +60,81 @@ export const CustomCakeModal: React.FC = () => {
   // Chocolate cakes cannot be eggless — the same rule the API enforces.
   const egglessLocked = isChocolateFlavour(flavor);
 
+  /** True once the customer has changed or typed anything worth protecting. */
+  const isDirty =
+    occasion !== OCCASIONS[0] ||
+    servings !== WEIGHTS[0] ||
+    flavor !== FLAVOURS[0] ||
+    isEggless ||
+    customMessage.trim() !== '' ||
+    eventDate.trim() !== '' ||
+    themeNotes.trim() !== '' ||
+    customerName.trim() !== '' ||
+    customerPhone.trim() !== '' ||
+    deliveryAddress.trim() !== '';
+
+  const resetForm = () => {
+    setOccasion(OCCASIONS[0]);
+    setServings(WEIGHTS[0]);
+    setFlavor(FLAVOURS[0]);
+    setIsEggless(false);
+    setCustomMessage('');
+    setEventDate('');
+    setThemeNotes('');
+    setCustomerName('');
+    setCustomerPhone('');
+    setDeliveryAddress('');
+  };
+
+  /**
+   * Closing never silently throws away work: if any detail has been entered we ask whether to
+   * discard it, and "Keep editing" returns the customer to the form exactly as they left it.
+   */
+  const requestClose = async () => {
+    if (!isDirty) {
+      setIsCustomCakeModalOpen(false);
+      return;
+    }
+
+    const discard = await confirm({
+      title: 'Discard this custom order?',
+      message:
+        'You have already entered some details. Closing now will lose them — or choose "Keep editing" to finish your request.',
+      confirmLabel: 'Discard details',
+      cancelLabel: 'Keep editing',
+      tone: 'danger',
+    });
+
+    if (!discard) return; // keep going with the details already entered
+
+    resetForm();
+    setIsCustomCakeModalOpen(false);
+  };
+
+  // Escape follows the same rules as the close button (kept in a ref so the listener stays stable).
+  const requestCloseRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    requestCloseRef.current = () => void requestClose();
+  });
+
+  useEffect(() => {
+    if (!isCustomCakeModalOpen) return undefined;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+
+      // Let an open native <select> handle Escape itself (it only closes its option list).
+      const target = event.target as HTMLElement | null;
+      if (target?.tagName === 'SELECT') return;
+
+      requestCloseRef.current();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isCustomCakeModalOpen]);
+
   useEffect(() => {
     if (isCustomCakeModalOpen) {
       document.body.style.overflow = 'hidden';
@@ -59,6 +142,13 @@ export const CustomCakeModal: React.FC = () => {
       document.body.style.overflow = 'auto';
     }
   }, [isCustomCakeModalOpen]);
+
+  // When the form is opened from a specific design (gallery lightbox), pre-fill the design notes.
+  useEffect(() => {
+    if (isCustomCakeModalOpen && customOrderNote) {
+      setThemeNotes(customOrderNote);
+    }
+  }, [isCustomCakeModalOpen, customOrderNote]);
 
   if (!isCustomCakeModalOpen) return null;
 
@@ -95,6 +185,7 @@ export const CustomCakeModal: React.FC = () => {
     const msg = buildCustomInquiryMessage();
     const url = buildWhatsAppUrl(config.whatsappNumberRaw, msg);
     window.open(url, '_blank');
+    resetForm();
     setIsCustomCakeModalOpen(false);
     showToast('Redirecting to WhatsApp to send your custom cake inquiry!');
   };
@@ -103,7 +194,7 @@ export const CustomCakeModal: React.FC = () => {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-xs animate-in fade-in duration-200">
       
       {/* Backdrop */}
-      <div className="absolute inset-0" onClick={() => setIsCustomCakeModalOpen(false)} />
+      <div className="absolute inset-0" onClick={() => void requestClose()} />
 
       {/* Modal Dialog */}
       <div className="relative bg-[#FFF8EF] rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-[#EADCCB] z-10 text-left">
@@ -111,9 +202,9 @@ export const CustomCakeModal: React.FC = () => {
         {/* Header Bar */}
         <div className="bg-[#3B2118] text-white p-6 rounded-t-3xl relative">
           <button
-            onClick={() => setIsCustomCakeModalOpen(false)}
+            onClick={() => void requestClose()}
             className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/20 hover:bg-white text-white hover:text-[#3B2118] flex items-center justify-center transition-colors"
-            aria-label="Close dialog"
+            aria-label="Close custom order form"
           >
             <X className="w-5 h-5" />
           </button>
@@ -307,6 +398,13 @@ export const CustomCakeModal: React.FC = () => {
             <p className="text-[11px] text-[#3B2118]/60 text-center mt-2">
               Opens WhatsApp directly with your configured specifications. You can attach reference images directly in the chat.
             </p>
+            <button
+              type="button"
+              onClick={() => void requestClose()}
+              className="mt-1 w-full text-[11px] font-semibold text-[#3B2118]/60 hover:text-[#751F2B] underline underline-offset-4 py-1"
+            >
+              Close form
+            </button>
           </div>
 
         </form>

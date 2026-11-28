@@ -4,6 +4,7 @@ import { WhatsAppIcon } from './WhatsAppIcon';
 import { InstagramIcon } from './InstagramIcon';
 import { FacebookIcon } from './FacebookIcon';
 import { BrandLogo } from './BrandLogo';
+import { CustomOrderButton } from './CustomOrderButton';
 import { useBakery } from '../context/BakeryContext';
 import { buildWhatsAppUrl } from '../config/bakeryConfig';
 import { Link } from '../router/Router';
@@ -107,6 +108,15 @@ export const Footer: React.FC = () => {
               >
                 <WhatsAppIcon className="w-5 h-5" />
               </a>
+            </div>
+
+            {/* Custom order CTA — opens the bespoke cake form */}
+            <div className="pt-4">
+              <CustomOrderButton label="Custom Order" fullWidth />
+              <p className="mt-2 text-[10px] text-[#FFF8EF]/60 leading-relaxed">
+                Custom cakes from 2 kg, themed designs and bespoke flavours — quoted personally on
+                WhatsApp.
+              </p>
             </div>
           </div>
 
