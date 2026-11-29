@@ -22,6 +22,7 @@ export const AdminServiceAreasPanel: React.FC<AdminServiceAreasPanelProps> = ({ 
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
+  const [pincodeFilter, setPincodeFilter] = useState<'all' | 'with' | 'without'>('all');
 
   const refresh = async () => {
     try {
@@ -180,11 +181,23 @@ export const AdminServiceAreasPanel: React.FC<AdminServiceAreasPanelProps> = ({ 
     }
   };
 
-  // Filter the list as the owner types — matches the locality name or its pincode.
+  const withPincodeCount = areas.filter((area) => area.pincode.trim() !== '').length;
+  const withoutPincodeCount = areas.length - withPincodeCount;
+
+  // Filter the list as the owner types — matches the locality name or its pincode, combined with the
+  // "with / without pincode" toggle.
   const term = query.trim().toLowerCase();
-  const filteredAreas = areas.filter(
-    (area) => term === '' || area.locality.toLowerCase().includes(term) || area.pincode.includes(term)
-  );
+  const filteredAreas = areas.filter((area) => {
+    const hasPincode = area.pincode.trim() !== '';
+    const matchesPincode =
+      pincodeFilter === 'all' || (pincodeFilter === 'with' ? hasPincode : !hasPincode);
+    const matchesTerm =
+      term === '' || area.locality.toLowerCase().includes(term) || area.pincode.includes(term);
+    return matchesPincode && matchesTerm;
+  });
+
+  const pincodeFilterLabel =
+    pincodeFilter === 'with' ? 'with a pincode' : 'without a pincode';
 
   return (
     <div className="space-y-4">
@@ -292,6 +305,31 @@ export const AdminServiceAreasPanel: React.FC<AdminServiceAreasPanelProps> = ({ 
         )}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-[#3B2118]/50 mr-1">
+          Pincode:
+        </span>
+        {[
+          { id: 'all' as const, label: `All (${areas.length})` },
+          { id: 'with' as const, label: `With pincode (${withPincodeCount})` },
+          { id: 'without' as const, label: `Without pincode (${withoutPincodeCount})` },
+        ].map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            onClick={() => setPincodeFilter(option.id)}
+            aria-pressed={pincodeFilter === option.id}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+              pincodeFilter === option.id
+                ? 'bg-[#3B2118] text-white border-[#3B2118]'
+                : 'bg-white text-[#3B2118] border-[#EADCCB] hover:border-[#C89555]'
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
       <div className="bg-white rounded-2xl border border-[#EADCCB] divide-y divide-[#EADCCB]/70">
         {areas.length === 0 && (
           <p className="px-4 py-10 text-center text-sm text-[#3B2118]/60">
@@ -302,7 +340,7 @@ export const AdminServiceAreasPanel: React.FC<AdminServiceAreasPanelProps> = ({ 
 
         {areas.length > 0 && (
           <p className="px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-[#3B2118]/50">
-            {term === ''
+            {term === '' && pincodeFilter === 'all'
               ? `${activeCount} of ${areas.length} service areas active`
               : `${filteredAreas.length} of ${areas.length} shown · ${activeCount} active`}
           </p>
@@ -310,7 +348,11 @@ export const AdminServiceAreasPanel: React.FC<AdminServiceAreasPanelProps> = ({ 
 
         {areas.length > 0 && filteredAreas.length === 0 && (
           <p className="px-4 py-10 text-center text-sm text-[#3B2118]/60">
-            No service area matches “{query.trim()}”. Try a different spelling or pincode.
+            {term !== ''
+              ? `No service area matches “${query.trim()}”${
+                  pincodeFilter === 'all' ? '' : ` ${pincodeFilterLabel}`
+                }. Try a different spelling or pincode.`
+              : `No service area ${pincodeFilterLabel} right now.`}
           </p>
         )}
 
@@ -326,7 +368,13 @@ export const AdminServiceAreasPanel: React.FC<AdminServiceAreasPanelProps> = ({ 
               </div>
               <div className="min-w-0">
                 <p className="font-semibold text-sm text-[#3B2118] truncate">
-                  {area.locality} - {area.pincode}
+                  {area.locality}
+                  {area.pincode !== '' && ` - ${area.pincode}`}
+                  {area.pincode === '' && (
+                    <span className="ml-2 align-middle text-[10px] font-bold uppercase tracking-wider text-[#751F2B] bg-[#EADCCB]/60 px-2 py-0.5 rounded-full">
+                      No pincode
+                    </span>
+                  )}
                 </p>
                 <p className="text-[11px] text-[#3B2118]/55">
                   {area.isActive ? 'Available at checkout' : 'Inactive — hidden from checkout'}
